@@ -22,7 +22,9 @@ development clone anywhere else, and in worktrees beside it.
 - **`jig` on PATH runs the install.** Where a line below runs `jig` by hand, it
   means this checkout's: `export PATH="$PWD/bin:$PATH"` first.
 - **After a merge**, bring the install up to it: `git -C ~/.local/share/jig pull
-  --ff-only`. There is nothing to install after the pull.
+  --ff-only`. The verbs need nothing more. The skills are a copy Claude Code keeps at the
+  plugin's version, so a change to one reaches sessions after the reinstall in
+  `docs/design.md` §7, or after `agent-kit apply`.
 - **Arm the gate once per clone:** `git config core.hooksPath .githooks` and
   `npm install`. The pre-push hook and the Claude Stop hook do nothing without them,
   silently.
