@@ -1,0 +1,15 @@
+{
+  "name": "jig",
+  "description": "The jig plugin, from its own repository",
+  "owner": {
+    "name": "Balder Sandstrom"
+  },
+  "plugins": [
+    {
+      "name": "jig",
+      "source": "./plugins/jig",
+      "description": "Tools about coding agents: the retro, impact-recap, draw, start and audit skills, which drive the jig verbs",
+      "version": "0.1.0"
+    }
+  ]
+}
