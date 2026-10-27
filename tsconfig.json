@@ -1,0 +1,24 @@
+{
+  // The type check, and nothing else: Node 24 strips the types itself, so nothing is
+  // built from this. erasableSyntaxOnly is what makes that viable: Node strips types
+  // without understanding them, so an enum, a namespace or a parameter property would
+  // need code generated, and the compiler refuses them here rather than leaving a
+  // runtime failure for later. nodenext resolution fails on a relative import without
+  // its extension, which is the import Node would fail on too.
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["esnext"],
+    "types": ["node"],
+
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+
+    "strict": true
+  },
+  "include": ["src/**/*.mts"]
+}

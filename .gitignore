@@ -1,0 +1,10 @@
+node_modules
+*.log
+.DS_Store
+
+# Claude Code: per-machine settings and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
+# Claude Code: plugin eval results, one directory per run
+plugins/jig/evals/results/
