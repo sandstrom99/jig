@@ -27,7 +27,7 @@ import { readFileSync } from "node:fs";
 import { type ArgSpec, type ParsedArgs, onlyFlags, parseArgs } from "../lib/args.mts";
 import { UsageError } from "../lib/cli.mts";
 import { general } from "../lib/format.mts";
-import { DIGITS, int, rstrip, splitLines, strip } from "../lib/text.mts";
+import { float, int, rstrip, splitLines, strip } from "../lib/text.mts";
 
 export const name = "draw";
 export const summary = "the agent's text UI: bars from panels on stdin, more kinds to come";
@@ -62,21 +62,6 @@ function repr(s: string): string {
   return quote + body + quote;
 }
 
-const DECIMAL = new RegExp(
-  String.raw`^[+-]?(?:${DIGITS}(?:\.(?:${DIGITS})?)?|\.${DIGITS})(?:[eE][+-]?${DIGITS})?$`,
-);
-
-/**
- * Python `float(s)`, and NaN where Python raises. `Number` alone would take `""` as 0 and
- * `0x10` as 16, and refuse the `1_000` and `inf` that Python reads.
- */
-export function pyFloat(s: string): number {
-  const t = strip(s);
-  if (DECIMAL.test(t)) return Number(t.replace(/_/g, ""));
-  if (/^[+-]?(?:inf|infinity)$/i.test(t)) return t.startsWith("-") ? -Infinity : Infinity;
-  return NaN;
-}
-
 /**
  * The panels in `text`. A value that is not a finite number is refused here: Python reads
  * `inf` and `nan` and then fails drawing them, so either way the run exits 1.
@@ -93,8 +78,8 @@ export function parse(text: string): Panel[] {
       const label = at < 0 ? "" : line.slice(0, at);
       if (label === "") throw new Error(`no value on line ${repr(line)}`);
       const raw = line.slice(at + 1);
-      const value = pyFloat(raw.replace(/^~+/, ""));
-      if (!Number.isFinite(value))
+      const value = float(raw.replace(/^~+/, ""));
+      if (value === null || !Number.isFinite(value))
         throw new Error(`${repr(raw)} is not a number on line ${repr(line)}`);
       return { label: strip(label), raw, value };
     });
@@ -145,8 +130,9 @@ function bars(opts: ParsedArgs["opts"], stdin: () => string): number {
   const w = typeof opts.width === "string" ? widthOf(opts.width) : 24;
   let per: number | undefined;
   if (typeof opts.per === "string") {
-    per = pyFloat(opts.per);
-    if (Number.isNaN(per)) throw new UsageError(`--per is a number, not ${opts.per}`);
+    const v = float(opts.per);
+    if (v === null || Number.isNaN(v)) throw new UsageError(`--per is a number, not ${opts.per}`);
+    per = v;
   }
   const panels = parse(stdin());
   if (panels.length === 0) throw new Error("no panels on stdin");
