@@ -65,10 +65,11 @@ when it is broken. Mark each `holds`, `breaks` or `n/a`, with one clause of evid
 | 12 | It draws through `jig draw`, never hand-aligned blocks of its own | `grep` for `█`, `padEnd`, `ljust` in the code; `--bars` in its flags | every tool hand-aligns differently and none fits a phone |
 | 13 | It says what it is not: the rungs, kinds and cases left for later are written down | the design, the README, the skill's last section | a reader cannot tell a decision from an omission |
 | 14 | Nothing private is in it: no private id, path, hostname or person in code, comments, fixtures or docs | `grep` for ticket ids, home paths, hostnames, names | the tidy-up before sharing is a rewrite |
+| 15 | Each file and area is one thing a reader can name, at the size what it does needs | the lines per file and per area of its tree, counted over the tracked files (the loc verb planned in the design's §4; `wc -l` over `git ls-files` until then), read beside what each file holds. No figure is a threshold: the evidence is the count and what is in the file | a file that carries several things is edited for one and breaks for another, and the tool's shape cannot be read from its listing |
 
 Not every rule applies to every tool. A tool that lives in a product's own tooling
-follows that repository's standards for file shape and testing, and rules 1 to 8, 12 and
-13 still hold for it. A rule marked `n/a` says why in a word.
+follows that repository's standards for file shape and testing, and rules 1 to 8, 12, 13
+and 15 still hold for it. A rule marked `n/a` says why in a word.
 
 ## 3. The rung
 
