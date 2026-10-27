@@ -109,7 +109,7 @@ judgment is the audit's.
 | Signal | Read from | Asks |
 |---|---|---|
 | use | the transcripts and the run log: `jig sessions`, `jig log` | which verbs, flags and sections the sessions ran since the definition last changed, and which none did |
-| size | the tracked tree, per area and per file: the `loc` verb planned in §4 | where the code lies, and whether an area is a flat index of one thing per file or one file carrying several |
+| size | the tracked tree, per area and per file: `jig loc`, `jig loc --files <area>` | where the code lies, and whether an area is a flat index of one thing per file or one file carrying several |
 | age | git, the dates the definition changed | whether unused means unwanted or means new |
 
 A tool is re-read when its record has grown, not on a calendar.
@@ -156,12 +156,11 @@ the header is complete, and `--json` the line under the table states once.
 | `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |
 | `jig draw tree [--diff]` | a call, file or component tree from indented lines on stdin, two spaces a level and the comments in one column; `--diff` keeps a diff marker in the first column | stdin | nothing |
 | `jig eval <agent> cases \| run \| score \| clean` | measure an agent file against gold from a repository's merged changes, variant against variant | a repository, `claude -p` | the eval's state directory |
-| `jig loc [--area NAME]` | lines per area and per file of a tracked tree, generated code left out and vendored code counted apart, as bars input: the size signal of §3, for the audit's reading of a tool's shape; planned | a repository | nothing |
+| `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA]` | lines of code in a tracked tree, by area and by language, as the panels `jig draw bars` draws: generated code left out, vendored code counted apart, tests counted in each area, `--files` for the lines per file of one area; the size signal of §3, for the audit's reading of a tool's shape. Areas come from a map on the machine, `~/.config/jig/loc/<repo>.json`, never from the repository | a repository, `cloc` | nothing |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
-renders what it is handed and is not a read verb, so it has none. `eval` is
-round two, `loc` is planned and has no file yet, and the rest is round one; `doctor` with
-the lib was the first commit.
+renders what it is handed and is not a read verb, so it has none. `eval` and `loc` are
+round two and the rest is round one; `doctor` with the lib was the first commit.
 
 ### What is not a verb
 
@@ -216,8 +215,9 @@ src/
   lib/                       the shell every verb runs in; imports only node: and other lib files
     cli.mts                  isMain, main, say, warn, answer, UsageError, usageFromHeader
     args.mts                 the one parseArgs, and onlyFlags
-    paths.mts                ROOT, stateDir
+    paths.mts                ROOT, stateDir, configDir, installDir, binLink
     proc.mts                 child processes, argument arrays only
+    repo.mts                 what a verb asks git about the repository it was pointed at: git, commonDir, repoName
     format.mts               numbers printed as Python prints them, so a port diffs clean against the script it replaces
     text.mts                 text split, stripped and read as Python does it: splitLines, words, strip, int, float
     transcripts.mts          Claude Code's transcripts: where they are, how a record is read; the one module that knows
@@ -377,6 +377,7 @@ The rules the code under `src/` follows. Each has a file that shows it.
   Invyte's `tools/`.
 - The ladder of §3 is what Invyte's knowledge bundle did between 2026-10-05 and
   2026-10-24, read back from its git history on 2026-10-27.
-- The size signal of §3 is agent-kit's `loc` skill, whose script the `loc` verb will
-  port. The signals and the agent questions were set down on 2026-10-27, before the
-  first retro on jig's own verbs.
+- The size signal of §3 is agent-kit's `loc` skill, whose script `jig loc` ported on
+  2026-10-27 with its JSON held equal to the script's; the skill names the verb since.
+  The signals and the agent questions were set down the same day, before the first
+  retro on jig's own verbs.
