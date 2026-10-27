@@ -25,6 +25,7 @@ import { basename } from "node:path";
 import { type ArgSpec, parseArgs } from "../lib/args.mts";
 import { UsageError, answer, warn } from "../lib/cli.mts";
 import { fixed, median, repr, roundHalfEven, sum } from "../lib/format.mts";
+import { int } from "../lib/text.mts";
 import {
   byCodePoint,
   expandHome,
@@ -93,10 +94,9 @@ const pyDictRepr = (d: Record<string, number>): string =>
 
 /** Python `int()` on an argument: surrounding whitespace, a sign, underscores between digits. */
 function intArg(v: string, flag: string): number {
-  const t = v.trim();
-  if (!/^[+-]?\d+(?:_\d+)*$/.test(t))
-    throw new UsageError(`--${flag} wants a whole number, got '${v}'`);
-  return Number(t.replaceAll("_", ""));
+  const n = int(v);
+  if (n === null) throw new UsageError(`--${flag} wants a whole number, got '${v}'`);
+  return n;
 }
 
 /** The transcripts asked for: the paths given, then those under --dir whose head holds --match. */

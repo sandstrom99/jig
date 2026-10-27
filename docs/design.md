@@ -181,6 +181,8 @@ src/
     paths.mts                ROOT, stateDir
     proc.mts                 child processes, argument arrays only
     format.mts               numbers printed as Python prints them, so a port diffs clean against the script it replaces
+    text.mts                 text split, stripped and read as Python does it: splitLines, words, strip, int, float
+    transcripts.mts          Claude Code's transcripts: where they are, how a record is read; the one module that knows
   verbs/
     index.mts                VERBS, the registry main.mts dispatches on, and header(name)
     <name>.mts               one verb; <name>.test.mts beside it

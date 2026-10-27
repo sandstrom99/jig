@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { UsageError } from "../lib/cli.mts";
 import { ROOT } from "../lib/paths.mts";
-import { asFloat, numericColumns, parseHeader, readLog, run } from "./log.mts";
+import { numericColumns, parseHeader, readLog, run } from "./log.mts";
 
 const made: string[] = [];
 after(() => {
@@ -335,10 +335,6 @@ size            8          36        4.5        4.5          8
       "confirmed",
       "size",
     ]);
-    assert.deepEqual(
-      ["1", " 2.5 ", "1_000", "-inf", ".5", "5.", "1e3", "", "0x10", "1,5", "x"].map(asFloat),
-      [1, 2.5, 1000, -Infinity, 0.5, 5, 1000, null, null, null, null],
-    );
   });
 
   test("--where with =, !=, >= and <, every one holding", () => {
