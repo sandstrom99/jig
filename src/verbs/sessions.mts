@@ -25,11 +25,11 @@
 import { type ArgSpec, onlyFlags, parseArgs } from "../lib/args.mts";
 import { UsageError, answer, warn } from "../lib/cli.mts";
 import { fixed, general, median, repr, roundHalfEven, sum } from "../lib/format.mts";
+import { float, lstrip, rstrip } from "../lib/text.mts";
 import {
   type Candidate,
   NOTE_END,
   NOT_PROMPTS,
-  PY_WS,
   SKILL_BODY,
   byCodePoint,
   candidates,
@@ -53,12 +53,6 @@ export const spec: ArgSpec = {
 };
 
 const USAGE = "jig sessions (--match TEXT… | --agent NAME…) [--since D] [--until D] …";
-
-/** Python's `lstrip()` and `rstrip()`, on Python's whitespace. */
-const LEADING_WS = new RegExp(`^[${PY_WS}]+`);
-const TRAILING_WS = new RegExp(`[${PY_WS}]+$`);
-const lstrip = (s: string): string => s.replace(LEADING_WS, "");
-const rstrip = (s: string): string => s.replace(TRAILING_WS, "");
 
 /** Python's `len` and `ljust`, which count code points. */
 // Only a surrogate pair is two code units and one code point.
@@ -544,12 +538,9 @@ function day(v: string | undefined, flag: string): string | null {
 /** `--idle` as Python's float() reads it, in minutes. */
 function minutes(v: string | undefined): number {
   if (v === undefined) return 15;
-  const s = v.trim().replaceAll(/(?<=\d)_(?=\d)/g, "");
-  if (/^[+-]?(inf|infinity)$/i.test(s)) return s.startsWith("-") ? -Infinity : Infinity;
-  if (/^[+-]?nan$/i.test(s)) return NaN;
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s))
-    throw new UsageError(`--idle wants a number of minutes, got '${v}'`);
-  return Number(s);
+  const n = float(v);
+  if (n === null) throw new UsageError(`--idle wants a number of minutes, got '${v}'`);
+  return n;
 }
 
 export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): number {

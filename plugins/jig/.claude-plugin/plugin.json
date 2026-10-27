@@ -1,0 +1,12 @@
+{
+  "name": "jig",
+  "version": "0.1.0",
+  "description": "Tools about coding agents. The retro, impact-recap, draw, start and audit skills, which drive the jig verbs.",
+  "author": {
+    "name": "Balder Sandstrom",
+    "url": "https://github.com/sandstrom99"
+  },
+  "repository": "https://github.com/sandstrom99/jig",
+  "license": "MIT",
+  "keywords": ["coding-agents", "retro", "measurement", "claude-code"]
+}

@@ -39,9 +39,10 @@ import {
 import { dirname, join } from "node:path";
 import { type ArgSpec, type ArgValue, allow, list, parseArgs, text } from "../lib/args.mts";
 import { UsageError, answer, say, warn } from "../lib/cli.mts";
-import { fixed, general, mean, median, roundHalfEven } from "../lib/format.mts";
+import { fixed, general, mean, median, repr, roundHalfEven, sum } from "../lib/format.mts";
 import { toJson } from "../lib/json.mts";
 import { stateDir } from "../lib/paths.mts";
+import { float } from "../lib/text.mts";
 
 export const name = "log";
 export const summary = "the run logs: list, tally, append, schema, import";
@@ -116,49 +117,6 @@ export function readLog(text: string): Log {
   return { header, rows, cut };
 }
 
-const FLOAT =
-  /^[+-]?(?:\d(?:_?\d)*(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/;
-const SPECIAL = /^[+-]?(?:inf|infinity|nan)$/i;
-
-/** Python's `float(v)`, or null where it raises: no hex, no empty string, `inf` and `1_000` taken. */
-export function asFloat(v: string): number | null {
-  const s = v.trim();
-  if (SPECIAL.test(s)) {
-    if (/nan$/i.test(s)) return NaN;
-    return s.startsWith("-") ? -Infinity : Infinity;
-  }
-  return FLOAT.test(s) ? Number(s.replaceAll("_", "")) : null;
-}
-
-/** Python's `sum` of floats, which since 3.12 compensates as Neumaier does. */
-function pySum(xs: number[]): number {
-  let f = 0;
-  let c = 0;
-  for (const x of xs) {
-    const t = f + x;
-    c += Math.abs(f) >= Math.abs(x) ? f - t + x : x - t + f;
-    f = t;
-  }
-  return c !== 0 && Number.isFinite(c) ? f + c : f;
-}
-
-/** Python's `repr` of a float, which is how the per-week rate is printed. */
-function pyFloat(x: number): string {
-  if (!Number.isFinite(x)) return Number.isNaN(x) ? "nan" : x > 0 ? "inf" : "-inf";
-  if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
-  const sign = x < 0 ? "-" : "";
-  const [mantissa, e] = Math.abs(x).toExponential().split("e");
-  const exp = Number(e);
-  const digits = mantissa.replace(".", "");
-  if (exp < -4 || exp >= 16) {
-    const m = digits.length > 1 ? `${digits[0]}.${digits.slice(1)}` : digits;
-    return `${sign}${m}e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
-  }
-  if (exp < 0) return `${sign}0.${"0".repeat(-exp - 1)}${digits}`;
-  if (digits.length <= exp + 1) return `${sign}${digits.padEnd(exp + 1, "0")}.0`;
-  return `${sign}${digits.slice(0, exp + 1)}.${digits.slice(exp + 1)}`;
-}
-
 /** Days since the epoch of a `YYYY-MM-DD`; anything else throws, as `date.fromisoformat` does. */
 function isoDay(s: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -202,7 +160,7 @@ export function numericColumns(header: string[], rows: Row[], dateCol: string | 
   return header.filter((h) => {
     if (h === dateCol) return false;
     const vals = rows.map((r) => r[h]).filter((v) => v !== "");
-    return vals.length > 0 && vals.filter((v) => asFloat(v) !== null).length >= 0.8 * vals.length;
+    return vals.length > 0 && vals.filter((v) => float(v) !== null).length >= 0.8 * vals.length;
   });
 }
 
@@ -215,11 +173,11 @@ export function parseWhere(exprs: string[], header: string[]): ((r: Row) => bool
     const [, col, op, val] = m;
     const cmp = NUMERIC_OPS[op];
     if (cmp) {
-      const n = asFloat(val);
+      const n = float(val);
       if (n === null)
         throw new UsageError(`--where "${e}" compares with a number, "${val}" is not one`);
       return (r: Row) => {
-        const x = asFloat(r[col] || "x");
+        const x = float(r[col] || "x");
         return x !== null && cmp(x, n);
       };
     }
@@ -231,7 +189,7 @@ export function parseWhere(exprs: string[], header: string[]): ((r: Row) => bool
 const numbersOf = (rows: Row[], col: string): number[] =>
   rows
     .filter((r) => r[col] !== "")
-    .map((r) => asFloat(r[col]))
+    .map((r) => float(r[col]))
     .filter((x) => x !== null);
 
 /** Python's `Counter(values).most_common()`: by count, ties in the order first seen. */
@@ -309,7 +267,7 @@ export function tally(rows: Row[], ctx: Ctx, args: TallyArgs): Tally {
     const some = vals.length > 0;
     res.numeric.set(h, {
       filled: vals.length,
-      sum: pySum(vals),
+      sum: sum(vals),
       mean: some ? mean(vals) : null,
       median: some ? median(vals) : null,
       max: some ? pyMax(vals) : null,
@@ -319,10 +277,10 @@ export function tally(rows: Row[], ctx: Ctx, args: TallyArgs): Tally {
     const [a, b] = halves(ratio);
     const both = rows
       .filter((r) => r[a] !== "" && r[b] !== "")
-      .map((r) => [asFloat(r[a]), asFloat(r[b])])
+      .map((r) => [float(r[a]), float(r[b])])
       .filter((p): p is [number, number] => p[0] !== null && p[1] !== null);
-    const sa = pySum(both.map((p) => p[0]));
-    const sb = pySum(both.map((p) => p[1]));
+    const sa = sum(both.map((p) => p[0]));
+    const sb = sum(both.map((p) => p[1]));
     res.ratios.set(ratio, {
       a: sa,
       b: sb,
@@ -371,7 +329,7 @@ export function printText(res: Tally, rows: Row[], ctx: Ctx, args: TallyArgs): s
   const out: string[] = [];
   let head = `rows ${res.rows}`;
   if (res.period && res.per_week !== null)
-    head += `  period ${res.period[0]}..${res.period[1]}  per week ${pyFloat(res.per_week)}`;
+    head += `  period ${res.period[0]}..${res.period[1]}  per week ${repr(res.per_week)}`;
   out.push(head);
   if (args.show.length > 0) {
     const date = ctx.date;
