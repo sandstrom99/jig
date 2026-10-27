@@ -54,6 +54,8 @@ file, with its reason.
 | Verb | What |
 |---|---|
 | `jig doctor [--json]` | is this install healthy: Node, the install clone, the bin link, PATH, the state directory, the plugin |
+| `jig sessions --match TEXT [--agent NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, or that spawned an agent kind: active minutes by phase, prompts, tool errors, redos, tokens by agent kind and the cost the harness recorded |
+| `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. The verbs
 for the run log, the sessions, the cost, the sections and the bars are round one and
