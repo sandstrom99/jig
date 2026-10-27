@@ -54,6 +54,7 @@ file, with its reason.
 | Verb | What |
 |---|---|
 | `jig doctor [--json]` | is this install healthy: Node, the install clone, the bin link, PATH, the state directory, the plugin |
+| `jig log [<name>] [append COL=VALUE…] [schema [--columns a,b]] [import <file>] [--by COL] [--where EXPR] [--ratio A/B] [--split D] [--show COL] [--bars] [--json]` | the run logs: every log with its rows and period; one log tallied; a row appended under its header; its columns declared or extended; an existing TSV imported |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. The verbs
 for the run log, the sessions, the cost, the sections and the bars are round one and
