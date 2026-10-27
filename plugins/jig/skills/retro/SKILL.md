@@ -202,6 +202,13 @@ so the next retro can check it held.
 A finding that needed a transcript pass and could have been one log column
 becomes a proposed column, in the last line of the report.
 
+Feedback on the retro itself, its length, its shape, what it measured and
+what it missed, is feedback on this skill, and the edit is made here, in
+this file, by pull request, the same turn. Never in a memory on the machine
+the session runs on: the person works from several machines and a memory
+steers one, while the skill steers every session that loads the plugin.
+Design §2, *Feedback*, says why.
+
 ## The orchestrate recipe
 
 The calls for the common case, in the order the report uses them:
