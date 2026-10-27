@@ -1,4 +1,4 @@
-// draw.test.mts: `jig draw` and its kinds on panels handed in as text, never the real stdin. The golden
+// draw.test.mts: `jig draw` and its kinds on input handed in as text, never the real stdin. The golden
 // tests hold the CLI's stdout and stderr byte for byte to what the Python script it
 // replaced printed for the same input, pasted in as it was.
 
@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { UsageError } from "../lib/cli.mts";
 import { ROOT } from "../lib/paths.mts";
 import { runSync } from "../lib/proc.mts";
-import { parse, run } from "./draw.mts";
+import { parse, parseTree, run } from "./draw.mts";
 
 const MAIN = join(ROOT, "src", "main.mts");
 const IN = "UPDATES MERGED\nstaging 35\nproduction 21\n\nPER MONTH\nbefore 12\nnow ~45\n";
@@ -44,8 +44,8 @@ function draw(argv: string[], input: string): { code: number; out: string[]; err
 }
 
 test("no kind, or a kind that does not exist, is a usage error naming the kinds", () => {
-  assert.throws(() => draw([], IN), { message: "jig draw <kind>; kinds: bars" });
-  assert.throws(() => draw(["pie"], IN), { message: 'unknown kind "pie"; kinds: bars' });
+  assert.throws(() => draw([], IN), { message: "jig draw <kind>; kinds: bars, tree" });
+  assert.throws(() => draw(["pie"], IN), { message: 'unknown kind "pie"; kinds: bars, tree' });
   for (const argv of [[], ["pie"], ["--width", "10"]])
     assert.throws(() => draw(argv, IN), UsageError, argv.join(" "));
 });
@@ -158,4 +158,91 @@ test("golden: jig draw bars --width 10 prints what bars.py --width 10 printed", 
     ],
     ["UPDATES MERGED: 1 block = 3.5", "PER MONTH: 1 block = 4.5", "WITH ODDITIES: 1 block = 100"],
   );
+});
+
+const TREE = [
+  "src/",
+  "    verbs/   one file per verb, its test beside it",
+  "    lib/         what two verbs need",
+  "plugins/jig/  the skills and agents the verbs serve",
+].join("\n");
+
+const TREE_DRAWN = [
+  "src/",
+  "  verbs/      one file per verb, its test beside it",
+  "  lib/        what two verbs need",
+  "plugins/jig/  the skills and agents the verbs serve",
+];
+
+test("a tree comes out two spaces a level, its comments in one column", () => {
+  const { code, out, err } = draw(["tree"], TREE);
+  assert.equal(code, 0);
+  assert.deepEqual(out, TREE_DRAWN);
+  assert.deepEqual(err, []);
+});
+
+test("a drawn tree drawn again is unchanged", () => {
+  assert.deepEqual(draw(["tree"], TREE_DRAWN.join("\n")).out, TREE_DRAWN);
+});
+
+test("a dedent returns to the level it matches, however deep the levels were", () => {
+  const nodes = parseTree("a\n      b\n          c\n      d\ne\n", false);
+  assert.deepEqual(
+    nodes.map((n) => n && n.depth),
+    [0, 1, 2, 1, 0],
+  );
+});
+
+test("an entry keeps its single spaces; the comment starts at the first run of two", () => {
+  assert.deepEqual(parseTree("merged by hand  twice  over\n", false), [
+    { mark: "", depth: 0, entry: "merged by hand", note: "twice  over" },
+  ]);
+});
+
+test("a blank line starts a new tree; the comments of both share a column an uncommented entry does not set", () => {
+  const { out } = draw(["tree"], "\n\na  x\n\n\nlonger\n  b  y\n\n");
+  assert.deepEqual(out, ["a    x", "", "longer", "  b  y"]);
+});
+
+test("--diff keeps the marker column and indents what follows it", () => {
+  const input = [
+    " submitForm",
+    "   createSession",
+    "-    persistPrompt      old",
+    "+    expandSkillMention  new",
+    "     launchAgent",
+  ].join("\n");
+  assert.deepEqual(draw(["tree", "--diff"], input).out, [
+    " submitForm",
+    "   createSession",
+    "-    persistPrompt       old",
+    "+    expandSkillMention  new",
+    "     launchAgent",
+  ]);
+});
+
+test("a tree with no lines, a tab, a stray indent or a bare --diff line fails", () => {
+  assert.throws(() => draw(["tree"], " \n\n"), { message: "no tree on stdin" });
+  assert.throws(() => draw(["tree"], "a\n\tb\n"), {
+    message: "indent with spaces, not tabs: '\\tb'",
+  });
+  assert.throws(() => draw(["tree"], "a\n    b\n  c\n"), {
+    message: "indent matches no level above: '  c'",
+  });
+  assert.throws(() => draw(["tree", "--diff"], " a\nb\n"), {
+    message: "under --diff a line opens with a space, + or -: 'b'",
+  });
+});
+
+test("a flag of the other kind is a usage error", () => {
+  assert.throws(() => draw(["tree", "--width", "10"], TREE), UsageError);
+  assert.throws(() => draw(["bars", "--diff"], IN), UsageError);
+  assert.throws(() => draw(["tree", "extra"], TREE), UsageError);
+});
+
+test("jig draw tree draws from the real stdin", () => {
+  const r = runSync(process.execPath, [MAIN, "draw", "tree"], { input: TREE });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, printed(TREE_DRAWN));
+  assert.equal(r.stderr, "");
 });

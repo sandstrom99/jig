@@ -67,7 +67,7 @@ file, with its reason.
 | `jig sessions --match TEXT [--agent NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, or that spawned an agent kind: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made |
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
 | `jig sections <file> [--level N] [--json]` | words per section of a skill or an agent file, as bars input, to set what the text spends against what runs exercise |
-| `jig draw bars [--width N] [--per UNITS]` | the agent's text UI, first kind: text bars from panels on stdin, the scale on stderr |
+| `jig draw bars [--width N] [--per UNITS] \| tree [--diff]` | the agent's text UI: text bars from panels on stdin, the scale on stderr; a call, file or component tree from indented lines, comments aligned, `--diff` for a `diff` block |
 | `jig eval <agent> cases \| run \| score \| clean --repo DIR [--baseline V] [--name N] [--premise] [--drift N] [--with-agent FILE] [--only IDS] [--fresh] [--jobs N]` | measure an agent file against gold from a repository's merged changes, variant against variant; explorer and reviewer are the two agent kinds |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`

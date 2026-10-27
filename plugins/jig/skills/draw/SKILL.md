@@ -18,10 +18,10 @@ here is required of any tool: it is there for the one that benefits.
 | a split of one count, or a before and an after | a bar panel | `jig draw bars`, §3 |
 | numbers in rows a reader will compare | a Markdown table, numbers right-aligned, units in the header | by hand, §4 |
 | logic or an algorithm | pseudocode, in a fenced block | by hand |
-| runtime control flow | a call tree: names, indented by who calls whom | by hand, §5 |
-| UI structure | a component tree, with the state and module boundaries that matter | by hand, §5 |
-| which file owns what, or a broad refactor | a shallow file tree, one comment per entry | by hand, §5 |
-| what moved inside a shape that already exists | the same view in a `diff` block | by hand, §5 |
+| runtime control flow | a call tree: names, indented by who calls whom | `jig draw tree`, §5 |
+| UI structure | a component tree, with the state and module boundaries that matter | `jig draw tree`, §5 |
+| which file owns what, or a broad refactor | a shallow file tree, one comment per entry | `jig draw tree`, §5 |
+| what moved inside a shape that already exists | the same view in a `diff` block | `jig draw tree --diff`, §5 |
 | components talking to each other, or data flow | a Mermaid diagram, which GitHub renders | by hand, §6 |
 
 One view is usual and two is sometimes right. A view sits next to the sentence it
@@ -94,6 +94,11 @@ a bar panel of the one column that matters.
 
 ## 5. Trees and diffs of a shape
 
+`jig draw tree` lays out every tree below from indented lines on stdin: any consistent
+indent in, two spaces a level out, and the comment after a run of two or more spaces
+aligned in one column. Write the tree roughly and pipe it through; its output drawn
+again is unchanged. A blank line starts a second tree.
+
 A call tree is names indented by who calls whom, nothing else:
 
 ```
@@ -115,7 +120,29 @@ plugins/jig/    the skills and agents the verbs serve
 
 When the shape already exists and the point is what moved, the same view goes in a
 `diff` block, `+` and `-` on the lines that changed and the unchanged lines kept for
-bearings:
+bearings. `jig draw tree --diff` reads the first column of every line as that marker, a
+space on an unchanged line, and keeps it there:
+
+```bash
+jig draw tree --diff <<'EOF'
+ submitForm
+   createSession
+     persistPrompt
++    expandSkillMention   reads the skill index
+     launchAgent
+EOF
+```
+
+```diff
+ submitForm
+   createSession
+     persistPrompt
++    expandSkillMention  reads the skill index
+     launchAgent
+```
+
+The real diff of a change is not this view: a sketch keeps the lines a reviewer needs
+and nothing else.
 
 ```diff
  submitForm
@@ -156,6 +183,8 @@ A tool that has a split, a ranking or a before and an after to show does not ali
 blocks itself. It prints the panels of §3 to stdout under a `--bars` flag, one block per
 panel, and leaves the drawing to `jig draw bars`, so every tool's bars look the same, fit
 a phone, and carry their scale on stderr where the person sees it and the post does not.
+A tool with a hierarchy to show prints it indented, comments after two spaces, and pipes
+it through `jig draw tree` the same way.
 That is what `jig sessions --bars`, `jig log <name> --bars` and `jig sections` do, and
 their skills say `… --bars | jig draw bars`. A tool that lives in another repository does
 the same: print the shape, name the pipe in its skill, and never ship a renderer of its
@@ -165,6 +194,6 @@ existing one.
 ## What `jig draw` will grow
 
 A kind of drawing lands in `jig draw` when two skills would hand-align the same thing:
-a table with right-aligned numbers is the likely next, then a tree. Until then the hand
-rules above are the way, and a kind is a few dozen lines in one file, never a verb of
-its own.
+a table with right-aligned numbers is the likely next. Until then the hand rules above
+are the way, and a kind is a few dozen lines in one file, never a verb of its own.
+Pseudocode and Mermaid stay by hand: neither has a column to align.
