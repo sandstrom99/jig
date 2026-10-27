@@ -96,7 +96,8 @@ Three rules hold the ladder together:
 One row per verb. This table is the contract the skills teach and the `--help` headers
 restate, and `src/contract.test.mts` holds all three to each verb's `spec`: every flag a
 header, this table or a skill names is one the verb takes, and every flag a verb takes is
-in its header and here, `--json` aside, which the line under the table states once.
+in its header. A row here names the flags that say what the verb is for, not every one;
+the header is complete, and `--json` the line under the table states once.
 
 | Verb | What | Reads | Writes |
 |---|---|---|---|
@@ -170,6 +171,7 @@ src/
     args.mts                 the one parseArgs, and onlyFlags
     paths.mts                ROOT, stateDir
     proc.mts                 child processes, argument arrays only
+    format.mts               numbers printed as Python prints them, so a port diffs clean against the script it replaces
   verbs/
     index.mts                VERBS, the registry main.mts dispatches on, and header(name)
     <name>.mts               one verb; <name>.test.mts beside it
@@ -223,7 +225,7 @@ packages and five npm scripts. If a web page ever arrives, revisit.
 ## 9. The gate, and the contract
 
 `npm run verify` is green when the format check and the lint name no file, the type check
-prints nothing, and the test run ends with `# fail 0`. Each `N` in the test summary is
+prints nothing, and the test summary shows `ℹ fail 0`. Each `N` in the test summary is
 whatever the tree holds that day.
 
 The contract test is what lets skills and code live in one repository without drifting
@@ -232,9 +234,11 @@ Markdown file under `plugins/jig/`, and holds them to each verb's `spec`:
 
 - a flag in a header's synopsis is one the spec declares, and every declared flag is in
   the synopsis;
-- a `jig <word>` opening a code span or a fenced line in a skill, the README or this
-  file is a verb, and a `--flag` after it is one that verb takes;
-- every verb is a row in §4 and in the README.
+- a `jig <word>` opening a code span or a fenced line in a skill or the README is a
+  verb, and a `--flag` after it is one that verb takes;
+- every verb is a row in §4 and in the README. §4 may also hold a row for a verb that
+  does not exist yet, since it is the plan as well as the contract; a row for a verb
+  that does exist names only flags it takes.
 
 So a flag written into a skill before the verb has it fails a test and names the gap,
 and a renamed verb fails every document that still teaches the old name. The docs are
