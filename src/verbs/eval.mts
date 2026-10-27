@@ -79,6 +79,7 @@ import { UsageError, say, warn } from "../lib/cli.mts";
 import { fixed, median, roundHalfEven, sum } from "../lib/format.mts";
 import { type JsonOpts, toJson } from "../lib/json.mts";
 import { stateDir } from "../lib/paths.mts";
+import { commonDir, repoName } from "../lib/repo.mts";
 import { pool, run as runAsync, runSync } from "../lib/proc.mts";
 import { int, splitLines, strip, words } from "../lib/text.mts";
 
@@ -225,11 +226,8 @@ export function stateDirOf(
   repo: string,
   env: NodeJS.ProcessEnv,
 ): { state: string; source: string } {
-  const top = strip(
-    sh(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], { env, cwd: repo }),
-  );
-  const named = basename([".git", ".bare"].includes(basename(top)) ? dirname(top) : top);
-  const state = join(stateDir(env), "eval", named.endsWith(".git") ? named.slice(0, -4) : named);
+  const top = commonDir(repo, env);
+  const state = join(stateDir(env), "eval", repoName(top));
   mkdirSync(state, { recursive: true });
   return { state, source: top };
 }

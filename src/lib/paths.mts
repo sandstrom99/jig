@@ -1,9 +1,10 @@
 // paths.mts: where this checkout is, and where jig keeps things on this machine.
 //
-//   import { ROOT, binLink, installDir, stateDir } from "../lib/paths.mts";
+//   import { ROOT, binLink, configDir, installDir, stateDir } from "../lib/paths.mts";
 //
 // `ROOT` is the repository root, two levels above this file, whichever clone is running.
-// `stateDir` is where records live, `installDir` the clone kept at main that is the
+// `stateDir` is where records live, `configDir` where a machine keeps what it told a verb
+// once, such as a repository's area map, `installDir` the clone kept at main that is the
 // install, and `binLink` the symlink that puts it on PATH. Each takes `env` and reads it
 // at call time, so a test points it at a temporary directory and never at the machine.
 //
@@ -21,6 +22,10 @@ const home = (env: NodeJS.ProcessEnv): string => env.HOME || homedir();
 /** `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. */
 export const stateDir = (env: NodeJS.ProcessEnv = process.env): string =>
   join(env.XDG_STATE_HOME || join(home(env), ".local", "state"), "jig");
+
+/** `$XDG_CONFIG_HOME/jig`, or `~/.config/jig`. */
+export const configDir = (env: NodeJS.ProcessEnv = process.env): string =>
+  join(env.XDG_CONFIG_HOME || join(home(env), ".config"), "jig");
 
 /** `$XDG_DATA_HOME/jig`, or `~/.local/share/jig`. */
 export const installDir = (env: NodeJS.ProcessEnv = process.env): string =>
