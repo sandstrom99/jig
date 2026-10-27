@@ -1,6 +1,7 @@
 // jig draw — the agent's text UI: a kind of drawing from what stdin hands it.
 //
 //   jig draw bars [--width N] [--per UNITS]
+//   jig draw tree [--diff]
 //
 // `bars` draws text bar panels, aligned and narrow enough for a phone. Input on stdin, one panel per block, blocks separated by a blank line. A block's first
 // line is its title; every other line is `label value`, where the value may carry a
@@ -19,22 +20,37 @@
 // vanishes: it gets one block at least. The scale used goes to stderr, never into the
 // panel, so the panel pastes into a report as it is.
 //
-// A kind is a few dozen lines in this file, chosen by the first positional: a table, a
-// tree or a list joins bars here rather than becoming a verb of its own. Any tool whose
+// `tree` draws a call tree, a file tree or a component tree from indented lines: any
+// consistent indent in, two spaces per level out, and the comment after a run of two or
+// more spaces aligned in one column. Under --diff the first column of every line is a
+// diff marker, a space, `+` or `-`, kept in place so the tree pastes into a `diff` block:
+//
+//      submitForm
+//        createSession
+//     +    expandSkillMention   new
+//          launchAgent
+//
+// A blank line starts a new tree. Run its output through it again and nothing changes.
+//
+// A kind is a few dozen lines in this file, chosen by the first positional: a table or a
+// list joins bars and tree here rather than becoming a verb of its own. Any tool whose
 // output reads better drawn may pipe into a kind, and none is required to.
 
 import { readFileSync } from "node:fs";
-import { type ArgSpec, type ParsedArgs, onlyFlags, parseArgs } from "../lib/args.mts";
+import { type ArgSpec, type ParsedArgs, allow, onlyFlags, parseArgs } from "../lib/args.mts";
 import { UsageError } from "../lib/cli.mts";
 import { general } from "../lib/format.mts";
 import { float, int, rstrip, splitLines, strip } from "../lib/text.mts";
 
 export const name = "draw";
-export const summary = "the agent's text UI: bars from panels on stdin, more kinds to come";
-export const spec: ArgSpec = { value: ["width", "per"] };
+export const summary = "the agent's text UI: bars or a tree from what stdin hands it";
+export const spec: ArgSpec = { bool: ["diff"], value: ["width", "per"] };
 
-const USAGE = "jig draw bars [--width N] [--per UNITS]";
-const KINDS = ["bars"];
+const USAGE = {
+  bars: "jig draw bars [--width N] [--per UNITS]",
+  tree: "jig draw tree [--diff]",
+};
+const KINDS = Object.keys(USAGE);
 const BLOCK = "█";
 
 export type Row = { label: string; raw: string; value: number };
@@ -142,11 +158,65 @@ function bars(opts: ParsedArgs["opts"], stdin: () => string): number {
   return 0;
 }
 
+export type Node = { mark: string; depth: number; entry: string; note: string };
+
+/** The comment is what follows the first run of two or more spaces after the entry. */
+const NOTE = /^(.*?\S) {2,}(\S.*)$/;
+
+/** The trees in `text`, a node per line and null for the blank line between two trees. */
+export function parseTree(text: string, diff: boolean): (Node | null)[] {
+  const nodes: (Node | null)[] = [];
+  let levels: number[] = [];
+  for (const raw of splitLines(text).map(rstrip)) {
+    if (strip(raw) === "") {
+      if (nodes.length > 0 && nodes.at(-1) !== null) nodes.push(null);
+      levels = [];
+      continue;
+    }
+    const mark = diff ? raw[0]! : "";
+    if (diff && !" +-".includes(mark))
+      throw new Error(`under --diff a line opens with a space, + or -: ${repr(raw)}`);
+    const line = diff ? raw.slice(1) : raw;
+    const indent = /^ */.exec(line)![0].length;
+    if (line[indent] === "\t") throw new Error(`indent with spaces, not tabs: ${repr(raw)}`);
+    if (levels.length === 0 || indent > levels.at(-1)!) levels.push(indent);
+    else while (levels.length > 0 && indent < levels.at(-1)!) levels.pop();
+    if (levels.at(-1) !== indent) throw new Error(`indent matches no level above: ${repr(raw)}`);
+    const content = line.slice(indent);
+    const [, entry, note] = NOTE.exec(content) ?? [content, content, ""];
+    nodes.push({ mark, depth: levels.length - 1, entry: entry!, note: note! });
+  }
+  if (nodes.at(-1) === null) nodes.pop();
+  return nodes;
+}
+
+/** The trees drawn, the comments of all of them in one column two past the longest entry. */
+export function drawTree(nodes: (Node | null)[]): string[] {
+  const lead = (n: Node): string => n.mark + "  ".repeat(n.depth) + n.entry;
+  const noted = nodes.filter((n): n is Node => n !== null && n.note !== "");
+  const col = noted.reduce((w, n) => Math.max(w, width(lead(n))), 0) + 2;
+  return nodes.map((n) => (n === null ? "" : n.note ? ljust(lead(n), col) + n.note : lead(n)));
+}
+
+/** The `tree` kind: the trees on stdin, drawn to stdout. */
+function tree(opts: ParsedArgs["opts"], stdin: () => string): number {
+  const nodes = parseTree(stdin(), opts.diff === true);
+  if (nodes.length === 0) throw new Error("no tree on stdin");
+  console.log(drawTree(nodes).join("\n"));
+  return 0;
+}
+
 export function run(argv: string[], stdin = (): string => readFileSync(0, "utf8")): number {
   const { pos, opts } = parseArgs(argv, spec);
   const [kind, ...rest] = pos;
   if (kind === undefined) throw new UsageError(`jig draw <kind>; kinds: ${KINDS.join(", ")}`);
-  if (kind !== "bars") throw new UsageError(`unknown kind "${kind}"; kinds: ${KINDS.join(", ")}`);
-  onlyFlags(rest, USAGE);
+  if (kind !== "bars" && kind !== "tree")
+    throw new UsageError(`unknown kind "${kind}"; kinds: ${KINDS.join(", ")}`);
+  onlyFlags(rest, USAGE[kind]);
+  if (kind === "tree") {
+    allow(opts, ["diff"], USAGE.tree);
+    return tree(opts, stdin);
+  }
+  allow(opts, ["width", "per"], USAGE.bars);
   return bars(opts, stdin);
 }
