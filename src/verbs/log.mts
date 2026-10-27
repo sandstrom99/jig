@@ -14,7 +14,7 @@
 // least 80 percent numbers, and with --by groups the rows. A blank field is missing, never
 // zero. A --where is COL=VAL, COL!=VAL, or a numeric COL>=N, COL<=N, COL>N, COL<N; every
 // one must hold. The date and outcome columns are found by their values and names unless
-// --date and --outcome name them. --bars prints the panels `jig bars` draws.
+// --date and --outcome name them. --bars prints the panels `jig draw bars` draws.
 //
 // Every writer holds `<name>.tsv.lock`, a directory, while it reads and writes: a schema
 // rewrite renames a new file over the log, and an append landing between its read and its
@@ -375,7 +375,7 @@ export function printText(res: Tally, rows: Row[], ctx: Ctx, args: TallyArgs): s
   return out;
 }
 
-/** The panels `jig bars` reads: the outcome counts, and the groups of --by. */
+/** The panels `jig draw bars` reads: the outcome counts, and the groups of --by. */
 export function barBlocks(res: Tally, by: string | undefined, label: string | null): string[] {
   const suffix = label ? ` ${label.toUpperCase()}` : "";
   const blocks: string[] = [];

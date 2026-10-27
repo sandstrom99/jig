@@ -1,6 +1,6 @@
 // jig sessions — the Claude Code sessions that used a skill or an agent, each tallied.
 //
-//   jig sessions (--match TEXT… | --agent NAME…) [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--paths | --bars | --json]
+//   jig sessions (--match TEXT… | --agent NAME…) [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--count NAME=REGEX]… [--paths | --bars | --json]
 //
 // Picks sessions by text in a user turn, or by the subagent type they spawned:
 //
@@ -8,6 +8,7 @@
 //   jig sessions --agent reviewer --since 2026-10-01
 //   jig sessions --agent reviewer --since 2026-10-13 --until 2026-10-19
 //   jig sessions --match '<command-name>/orchestrate</command-name>' --mark code='^Agent .*"subagent_type":"coder"' --mark pr='^Bash .*gh pr create' --grep notdone='## Not done' --bars
+//   jig sessions --match '<command-name>/orchestrate</command-name>' --since 2026-10-24 --count log='^Bash .*jig log ' --count cost='^Bash .*jig cost'
 //
 // Each session is one row: its date, wall and active minutes (a gap longer than --idle,
 // 15 by default, is idle), prompts, tool calls, agents spawned, messages sent to them,
@@ -18,9 +19,12 @@
 //
 // A --mark is tested against "<tool name> <compact JSON of its input>" for every tool
 // call, and its first match starts a phase. A --grep counts hits in the text of user and
-// assistant turns, never in tool results or the loaded skill text. --paths prints only
-// the matched transcript paths, for `jig cost`; --bars prints the panels `jig bars`
-// draws; --json prints every session and the summary.
+// assistant turns, never in tool results or the loaded skill text. A --count is tested
+// against the same string as a --mark and adds one for every tool call that matches,
+// where a mark keeps only its first, so how often a command or a flag was run is read
+// from the transcripts with nothing written. --paths prints only the matched transcript
+// paths, for `jig cost`; --bars prints the panels `jig draw bars` draws; --json prints
+// every session and the summary.
 
 import { type ArgSpec, onlyFlags, parseArgs } from "../lib/args.mts";
 import { UsageError, answer, warn } from "../lib/cli.mts";
@@ -49,7 +53,7 @@ export const summary = "the sessions that used a skill or an agent, tallied";
 export const spec: ArgSpec = {
   bool: ["paths", "bars", "json"],
   value: ["since", "until", "idle"],
-  list: ["dir", "project", "match", "agent", "mark", "grep"],
+  list: ["dir", "project", "match", "agent", "mark", "grep", "count"],
 };
 
 const USAGE = "jig sessions (--match TEXT… | --agent NAME…) [--since D] [--until D] …";
@@ -109,6 +113,7 @@ export type Session = {
   errors: number;
   error_texts: Counter;
   grep: Record<string, number>;
+  count: Record<string, number>;
   cost: CostState | null;
   start: Date;
   date: string;
@@ -124,10 +129,18 @@ export type Session = {
 export type Picks = { match: string[]; agent: string[]; idle: number };
 
 /** One transcript's tally, or null when no user turn matched and it spawned no agent asked for. */
-export function tally(c: Candidate, picks: Picks, marks: Named, greps: Named): Session | null {
+export function tally(
+  c: Candidate,
+  picks: Picks,
+  marks: Named,
+  greps: Named,
+  counts: Named,
+): Session | null {
   const counting = greps.map((g) => ({ name: g.name, rx: new RegExp(g.rx.source, "g") }));
   const grep: Record<string, number> = {};
   for (const g of greps) grep[g.name] = 0;
+  const count: Record<string, number> = {};
+  for (const k of counts) count[k.name] = 0;
   const tool_names: Counter = new Map();
   const agents: Counter = new Map();
   const error_texts: Counter = new Map();
@@ -140,7 +153,7 @@ export function tally(c: Candidate, picks: Picks, marks: Named, greps: Named): S
   const toolName = new Map<unknown, string>();
   const taskTool = new Map<unknown, unknown>();
   const notes = new Map<string, { tool: string | null; tokens: number }>();
-  const count = (t: string): void => {
+  const grepHits = (t: string): void => {
     for (const g of counting) grep[g.name]! += hits(g.rx, t);
   };
 
@@ -187,7 +200,7 @@ export function tally(c: Candidate, picks: Picks, marks: Named, greps: Named): S
         if (!NOT_PROMPTS.some((p) => lead.startsWith(p))) prompts++;
       }
       // The loaded skill text would hit every session once.
-      for (const t of textBlocks(content)) if (!lstrip(t).startsWith(SKILL_BODY)) count(t);
+      for (const t of textBlocks(content)) if (!lstrip(t).startsWith(SKILL_BODY)) grepHits(t);
       if (Array.isArray(content)) {
         const result = d.toolUseResult;
         for (const b of content) {
@@ -205,7 +218,7 @@ export function tally(c: Candidate, picks: Picks, marks: Named, greps: Named): S
       continue;
     }
 
-    for (const t of textBlocks(content)) count(t);
+    for (const t of textBlocks(content)) grepHits(t);
     if (!Array.isArray(content)) continue;
     for (const b of content) {
       if (!isDict(b) || b.type !== "tool_use") continue;
@@ -221,9 +234,10 @@ export function tally(c: Candidate, picks: Picks, marks: Named, greps: Named): S
         spawnType.set(id, type);
         if (picks.agent.includes(type)) matched = true;
       } else if (tool === "SendMessage") messages++;
-      if (marks.length > 0) {
+      if (marks.length > 0 || counts.length > 0) {
         const probe = `${tool} ${JSON.stringify(input)}`;
         for (const m of marks) if (!markAt.has(m.name) && m.rx.test(probe)) markAt.set(m.name, ts);
+        for (const k of counts) if (k.rx.test(probe)) count[k.name]!++;
       }
     }
   }
@@ -298,6 +312,7 @@ export function tally(c: Candidate, picks: Picks, marks: Named, greps: Named): S
     errors,
     error_texts,
     grep,
+    count,
     cost,
     start,
     date: start.toISOString().slice(0, 10),
@@ -331,11 +346,17 @@ export type Aggregate = {
   cost: { usd: number; priced: number; resumed: number; unpriced: number };
   phases: { phase: string; minutes: number; percent: number }[];
   grep: Record<string, { sessions: number; hits: number }>;
+  count: Record<string, { sessions: number; calls: number }>;
   tools: Record<string, number>;
 };
 
 /** The summary under the table, and the document --json prints beside the sessions. */
-export function aggregate(sessions: Session[], marks: Named, greps: Named): Aggregate {
+export function aggregate(
+  sessions: Session[],
+  marks: Named,
+  greps: Named,
+  counts: Named,
+): Aggregate {
   const act = sessions.map((s) => s.active);
   const [agents, tools, errors, tokType]: Counter[] = [new Map(), new Map(), new Map(), new Map()];
   for (const s of sessions) {
@@ -354,6 +375,12 @@ export function aggregate(sessions: Session[], marks: Named, greps: Named): Aggr
     grep[g.name] = {
       sessions: sessions.filter((s) => s.grep[g.name]).length,
       hits: sessions.reduce((a, s) => a + s.grep[g.name]!, 0),
+    };
+  const count: Aggregate["count"] = {};
+  for (const k of counts)
+    count[k.name] = {
+      sessions: sessions.filter((s) => s.count[k.name]).length,
+      calls: sessions.reduce((a, s) => a + s.count[k.name]!, 0),
     };
   return {
     sessions: n,
@@ -392,6 +419,7 @@ export function aggregate(sessions: Session[], marks: Named, greps: Named): Aggr
           }))
         : [],
     grep,
+    count,
     tools: Object.fromEntries(mostCommon(tools, 10)),
   };
 }
@@ -403,7 +431,13 @@ const pairs = (o: Record<string, number>): string =>
     .join(" ");
 
 /** The table, one row per session, then the summary. */
-export function textLines(sessions: Session[], a: Aggregate, marks: Named, greps: Named): string[] {
+export function textLines(
+  sessions: Session[],
+  a: Aggregate,
+  marks: Named,
+  greps: Named,
+  counts: Named,
+): string[] {
   const head = [
     "date",
     "id",
@@ -474,12 +508,16 @@ export function textLines(sessions: Session[], a: Aggregate, marks: Named, greps
     const g = a.grep[n]!;
     out.push(`grep ${n}  ${g.sessions} sessions, ${g.hits} hits`);
   }
+  for (const n of new Set(counts.map((k) => k.name))) {
+    const k = a.count[n]!;
+    out.push(`count ${n}  ${k.sessions} sessions, ${k.calls} calls`);
+  }
   out.push(`top tools  ${pairs(a.tools)}`);
   return out;
 }
 
-/** The panels `jig bars` draws: minutes by phase when there are marks, and agents spawned. */
-export function barsText(a: Aggregate, marks: Named): string {
+/** The panels `jig draw bars` draws: phase minutes, agents spawned, tool calls counted. */
+export function barsText(a: Aggregate, marks: Named, counts: Named): string {
   const blocks: string[] = [];
   if (marks.length > 0)
     blocks.push(
@@ -488,6 +526,13 @@ export function barsText(a: Aggregate, marks: Named): string {
   if (Object.keys(a.agents).length > 0)
     blocks.push(
       ["AGENTS SPAWNED", ...Object.entries(a.agents).map(([k, v]) => `${k} ${v}`)].join("\n"),
+    );
+  if (counts.length > 0)
+    blocks.push(
+      [
+        "TOOL CALLS",
+        ...[...new Set(counts.map((k) => k.name))].map((n) => `${n} ${a.count[n]!.calls}`),
+      ].join("\n"),
     );
   return blocks.join("\n\n");
 }
@@ -521,6 +566,7 @@ function sessionJson(s: Session, marks: Named): Record<string, unknown> {
         ? Object.fromEntries(s.phases.map((p, i) => [names[i]!, roundHalfEven(p, 1)]))
         : {},
     grep: s.grep,
+    count: s.count,
   };
 }
 
@@ -555,6 +601,7 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
   const until = day(opts.until as string | undefined, "until");
   const marks = named(list("mark"), "mark");
   const greps = named(list("grep"), "grep");
+  const counts = named(list("count"), "count");
 
   const dirs =
     list("dir").length > 0 ? list("dir").map((d) => expandHome(d, env)) : [projectsDir(env)];
@@ -562,7 +609,7 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
   const agentNeedles = picks.agent.map((a) => Buffer.from(a, "utf8"));
   const sessions: Session[] = [];
   for (const c of candidates(dirs, list("project"), needles, agentNeedles)) {
-    const s = tally(c, picks, marks, greps);
+    const s = tally(c, picks, marks, greps, counts);
     if (s && (since === null || s.date >= since) && (until === null || s.date <= until))
       sessions.push(s);
   }
@@ -573,9 +620,9 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
     answer(false, sessions, (ss) => ss.map((s) => s.path));
     return 0;
   }
-  const agg = aggregate(sessions, marks, greps);
+  const agg = aggregate(sessions, marks, greps, counts);
   if (opts.bars === true) {
-    answer(false, agg, (a) => [barsText(a, marks)]);
+    answer(false, agg, (a) => [barsText(a, marks, counts)]);
     return 0;
   }
   if (opts.json === true) {
@@ -584,6 +631,6 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
     console.log(JSON.stringify(doc, null, 1));
     return 0;
   }
-  answer(false, agg, (a) => textLines(sessions, a, marks, greps));
+  answer(false, agg, (a) => textLines(sessions, a, marks, greps, counts));
   return 0;
 }

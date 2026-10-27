@@ -51,6 +51,13 @@ And would it make the code know a project, a model, a tracker or a person by nam
 so it is either in the wrong home or that knowledge belongs in a flag or in the skill's
 *In this repository* section, never in the code.
 
+The same question, asked as reach: one session, one repository, every repository. A
+procedure one session needs is a skill. A script one repository runs is that repository's
+tooling, with a test beside it, and not a file in the skill's folder, however few lines it
+has. Only what has to run the same on every repository is a verb on PATH. Reach says
+where a tool lives and how much it does says which rung it is on; the two are separate
+questions, and a tool that is small and reaches everywhere is still a verb.
+
 ## 3. Which rung
 
 | Rung | What exists | Go here when |
@@ -63,6 +70,15 @@ so it is either in the wrong home or that knowledge belongs in a flag or in the 
 
 One rung up from what exists, never two. A verb for a procedure nobody has done by
 hand is a guess; an agent nobody has measured is a cost nobody knows.
+
+Rung 3 is also where a job becomes an agent, and two questions come before the measure
+picks a model. Does the job need a context of its own? The reasons that have held are
+breadth on a cheap model, so the lead reads pointers instead of files; independence from
+the author's account, so a reviewer never sees the brief; and edits in isolation. Can its
+output contract be written down, the sections its report always has? A job whose contract
+cannot be written is not understood yet and stays at rung 1, by hand or as a skill, until
+it can. Once the agent works, the same cases ask whether a cheaper model holds; that is
+rung 3 revisited, not a new rung.
 
 ## 4. What it keeps from the first run
 

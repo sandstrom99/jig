@@ -97,6 +97,41 @@ Three rules hold the ladder together:
   reaches into the other: a skill names `jig <verb> --flag`, a verb prints a line or
   JSON, and the contract test holds the two to each other (§9).
 
+### Down the ladder
+
+A tool grows outward while its shape is being found. Once it has a record, what the
+record never exercised is trimmed and what carried the value is hardened, and the edit
+that follows is as often a trim or a faster read as a new rung. Three signals say which is
+which, each read from something the tool already leaves, and none carries a threshold: a
+figure is evidence an audit reads beside what the code is for and where it lives, and the
+judgment is the audit's.
+
+| Signal | Read from | Asks |
+|---|---|---|
+| use | the transcripts and the run log: `jig sessions`, `jig log` | which verbs, flags and sections the sessions ran since the definition last changed, and which none did |
+| size | the tracked tree, per area and per file: the `loc` verb planned in §4 | where the code lies, and whether an area is a flat index of one thing per file or one file carrying several |
+| age | git, the dates the definition changed | whether unused means unwanted or means new |
+
+A tool is re-read when its record has grown, not on a calendar.
+
+### When a job is an agent
+
+Rung 3 is also where a job becomes an agent, and two questions come before the measure
+picks a model. Does the job need a context of its own? The reasons that have held are
+breadth on a cheap model, so the lead reads pointers instead of files; independence from
+the author's account, so a reviewer never sees the brief; and edits in isolation, one tree
+and one brief. And can its output contract be written down, the sections its report
+always has, the way an explorer returns pointers and a reviewer returns what it fixed,
+found and could not see? A job whose contract cannot be written is not understood yet
+and stays at rung 1 until it can. The verb comes before the agent for the same reason a
+cheap model can be chosen at all: it does well calling a read verb with `--json` and badly
+grepping the world.
+
+The measure is used twice. At rung 3 it picks the model. Later, once the job is hardened
+and its cases are stable, the same cases ask whether a cheaper model holds:
+`jig eval … score --baseline` prints the paired difference with its interval, and the go
+is an interval that spans zero on accuracy beside one that does not on cost.
+
 ---
 
 ## 4. The verbs
@@ -115,15 +150,17 @@ the header is complete, and `--json` the line under the table states once.
 | `jig log <name> schema [--columns]` | the log's columns; with `--columns`, declare or extend them, append-only | the log | the header |
 | `jig log <name> import <file>` | bring an existing TSV in, padding rows written under an older, shorter header | a file | the log |
 | `jig log` | every log, with its row count and period | the state directory | nothing |
-| `jig sessions --match … [--mark] [--grep] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, with active minutes by phase, tool errors, redos, tokens by subagent kind and the cost the harness recorded; `--paths` for the files, `--bars` for the panels `jig draw bars` draws | the harness's transcripts | nothing |
+| `jig sessions --match … [--mark] [--grep] [--count] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, with active minutes by phase, tool errors, redos, tokens by subagent kind, the cost the harness recorded and, with `--count`, how often the tool calls a pattern matches were made, the use signal of §3; `--paths` for the files, `--bars` for the panels `jig draw bars` draws | the harness's transcripts | nothing |
 | `jig cost <transcript…> [--rates]` | what sessions cost at list price, from their token counts | transcripts, a rates file | nothing |
 | `jig sections <file>` | words per section of a skill or an agent file, to set what the text spends against what runs exercise | a Markdown file | nothing |
 | `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |
 | `jig eval <agent> cases \| run \| score \| clean` | measure an agent file against gold from a repository's merged changes, variant against variant | a repository, `claude -p` | the eval's state directory |
+| `jig loc [--area NAME]` | lines per area and per file of a tracked tree, generated code left out and vendored code counted apart, as bars input: the size signal of §3, for the audit's reading of a tool's shape; planned | a repository | nothing |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
 renders what it is handed and is not a read verb, so it has none. `eval` is
-round two; the rest is round one, and `doctor` with the lib is the first commit.
+round two, `loc` is planned and has no file yet, and the rest is round one; `doctor` with
+the lib was the first commit.
 
 ### What is not a verb
 
@@ -339,3 +376,6 @@ The rules the code under `src/` follows. Each has a file that shows it.
   Invyte's `tools/`.
 - The ladder of §3 is what Invyte's knowledge bundle did between 2026-10-05 and
   2026-10-24, read back from its git history on 2026-10-27.
+- The size signal of §3 is agent-kit's `loc` skill, whose script the `loc` verb will
+  port. The signals and the agent questions were set down on 2026-10-27, before the
+  first retro on jig's own verbs.
