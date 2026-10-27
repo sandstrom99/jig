@@ -36,7 +36,7 @@ npm run verify        # format check, lint, type check, then every test
 ```
 
 Green is exactly this: the format check and the lint name no file, the type check
-prints nothing, and the test run ends with `# fail 0`. Each `N` in the test
+prints nothing, and the test summary shows `ℹ fail 0`. Each `N` in the test
 summary is whatever the tree holds that day.
 
 `npm run fmt` repairs formatting. Lint and type errors are yours to fix. The gate
