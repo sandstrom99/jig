@@ -110,6 +110,20 @@ never in tool results. The aggregate gives the sessions with at least one hit
 and the total, so a section of 1500 words that 3 of 100 sessions touch shows
 up as a trim.
 
+For a tool with code, count the calls instead of the words. A `--count
+NAME=REGEX` is tested against each tool call the way a `--mark` is and
+tallies every match, so how often a verb or a flag was run since the
+definition last changed is read from the transcripts with nothing written:
+
+```bash
+jig sessions --match '<command-name>/orchestrate</command-name>' --since <date> \
+  --count log='^Bash .*jig log ' --count cost='^Bash .*jig cost' --bars
+```
+
+A verb or a flag no session ran is a trim too, once its age says it is
+unwanted rather than new. How many lines it holds is the audit's reading,
+not this one's.
+
 A tool's own run records answer these better than transcripts when it has
 them. Tally them with `jig log` when they are a table, and with a few lines
 of throwaway Python when they are a directory per run.

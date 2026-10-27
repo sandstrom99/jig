@@ -150,7 +150,7 @@ the header is complete, and `--json` the line under the table states once.
 | `jig log <name> schema [--columns]` | the log's columns; with `--columns`, declare or extend them, append-only | the log | the header |
 | `jig log <name> import <file>` | bring an existing TSV in, padding rows written under an older, shorter header | a file | the log |
 | `jig log` | every log, with its row count and period | the state directory | nothing |
-| `jig sessions --match … [--mark] [--grep] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, with active minutes by phase, tool errors, redos, tokens by subagent kind and the cost the harness recorded; `--paths` for the files, `--bars` for the panels `jig draw bars` draws | the harness's transcripts | nothing |
+| `jig sessions --match … [--mark] [--grep] [--count] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, with active minutes by phase, tool errors, redos, tokens by subagent kind, the cost the harness recorded and, with `--count`, how often the tool calls a pattern matches were made, the use signal of §3; `--paths` for the files, `--bars` for the panels `jig draw bars` draws | the harness's transcripts | nothing |
 | `jig cost <transcript…> [--rates]` | what sessions cost at list price, from their token counts | transcripts, a rates file | nothing |
 | `jig sections <file>` | words per section of a skill or an agent file, to set what the text spends against what runs exercise | a Markdown file | nothing |
 | `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |

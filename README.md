@@ -62,7 +62,7 @@ file, with its reason.
 |---|---|
 | `jig doctor [--json]` | is this install healthy: Node, the install clone, the bin link, PATH, the state directory, the plugin |
 | `jig log [<name>] [append COL=VALUE…] [schema [--columns a,b]] [import <file>] [--by COL] [--where EXPR] [--ratio A/B] [--split D] [--show COL] [--bars] [--json]` | the run logs: every log with its rows and period; one log tallied; a row appended under its header; its columns declared or extended; an existing TSV imported |
-| `jig sessions --match TEXT [--agent NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, or that spawned an agent kind: active minutes by phase, prompts, tool errors, redos, tokens by agent kind and the cost the harness recorded |
+| `jig sessions --match TEXT [--agent NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, or that spawned an agent kind: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made |
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
 | `jig sections <file> [--level N] [--json]` | words per section of a skill or an agent file, as bars input, to set what the text spends against what runs exercise |
 | `jig draw bars [--width N] [--per UNITS]` | the agent's text UI, first kind: text bars from panels on stdin, the scale on stderr |

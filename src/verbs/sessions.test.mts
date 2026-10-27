@@ -159,8 +159,9 @@ const MARKS = [
   "pr=^Bash .*gh pr create",
 ];
 const GREPS = ["--grep", "notdone=## Not done"];
+const COUNTS = ["--count", "bash=^Bash ", "--count", "pr=^Bash .*gh pr create"];
 
-/** The tallied session of `id`, picked with `picks`, under the fixture's marks and greps. */
+/** The tallied session of `id`, picked with `picks`, under the fixture's marks, greps and counts. */
 function tallied(id: string, match: string[] = [ORCH], agent: string[] = []): Session {
   const c = candidates(
     [DIR],
@@ -178,6 +179,10 @@ function tallied(id: string, match: string[] = [ORCH], agent: string[] = []): Se
       "mark",
     ),
     named([GREPS[1]!], "grep"),
+    named(
+      COUNTS.filter((_, i) => i % 2),
+      "count",
+    ),
   );
   assert.ok(s, `${id} matched`);
   return s;
@@ -202,7 +207,7 @@ test("--match picks sessions by a user turn, in its raw or its JSON-escaped spel
 test("a match only inside the loaded skill text does not count", () => {
   const c = candidates([DIR], [], matchNeedles("is quoted here"), []);
   assert.equal(c.length, 1, "the bytes are there");
-  assert.equal(tally(c[0]!, { match: ["is quoted here"], agent: [], idle: 15 }, [], []), null);
+  assert.equal(tally(c[0]!, { match: ["is quoted here"], agent: [], idle: 15 }, [], [], []), null);
 });
 
 test("--agent picks sessions that spawned that kind, never one naming it in prose", () => {
@@ -273,6 +278,19 @@ test("marks start phases, and an idle gap counts in none", () => {
   assert.deepEqual(s.phases, [1, 8, 2]);
 });
 
+test("counts add one for every tool call a pattern matches", () => {
+  assert.deepEqual(
+    tallied(IDS.alpha).count,
+    { bash: 2, pr: 1 },
+    "two Bash calls, one of them the pr",
+  );
+  assert.deepEqual(
+    tallied(IDS.beta).count,
+    { bash: 0, pr: 0 },
+    "no Bash call; a name is never missing",
+  );
+});
+
 test("agent tokens take the largest of an agent's repeats, by the kind that spawned it", () => {
   const s = tallied(IDS.alpha);
   assert.equal(s.agent_tok, 1550);
@@ -305,7 +323,12 @@ test("a cost-state started after a resume is dropped and marked partial", () => 
 test("the aggregate sums, takes medians and keeps the most common first", () => {
   const ss = [tallied(IDS.alpha), tallied(IDS.beta), tallied(IDS.gamma, [ORCH], ["reviewer"])];
   const marks = named(["code=^Agent", "pr=gh pr create"], "mark");
-  const a = aggregate(ss, marks, named(["notdone=## Not done"], "grep"));
+  const a = aggregate(
+    ss,
+    marks,
+    named(["notdone=## Not done"], "grep"),
+    named(["bash=^Bash ", "pr=^Bash .*gh pr create"], "count"),
+  );
   assert.equal(a.sessions, 3);
   assert.deepEqual(a.period, ["2026-10-20", "2026-10-22"]);
   assert.deepEqual(a.active_minutes, { sum: 23.5, median: 10, max: 11 });
@@ -317,6 +340,7 @@ test("the aggregate sums, takes medians and keeps the most common first", () => 
   ]);
   assert.deepEqual(a.cost, { usd: 1.24, priced: 1, resumed: 1, unpriced: 2 });
   assert.deepEqual(a.grep, { notdone: { sessions: 1, hits: 3 } });
+  assert.deepEqual(a.count, { bash: { sessions: 1, calls: 2 }, pr: { sessions: 1, calls: 1 } });
 });
 
 // python3 sessions.py --dir <fixture>/projects --match '<command-name>/orchestrate</command-name>' \
@@ -408,6 +432,42 @@ test("--bars prints the panels sessions.py printed", () => {
   );
 });
 
+test("count lines follow the grep lines, in the order given", () => {
+  const { out } = capture([
+    "--dir",
+    DIR,
+    "--match",
+    ORCH,
+    "--agent",
+    "reviewer",
+    ...MARKS,
+    ...GREPS,
+    ...COUNTS,
+  ]);
+  assert.ok(
+    out.includes(
+      "grep notdone  1 sessions, 3 hits\ncount bash  1 sessions, 2 calls\ncount pr  1 sessions, 1 calls\ntop tools  ",
+    ),
+    out,
+  );
+});
+
+test("--bars adds a TOOL CALLS panel when counts were given", () => {
+  const { out } = capture([
+    "--dir",
+    DIR,
+    "--match",
+    ORCH,
+    "--agent",
+    "reviewer",
+    ...MARKS,
+    ...COUNTS,
+    "--bars",
+  ]);
+  assert.ok(out.endsWith("\n\nTOOL CALLS\nbash 2\npr 1\n"), out);
+  assert.ok(out.startsWith(GOLDEN_BARS.trimEnd()), "the two panels before it are unchanged");
+});
+
 test("no session matched warns, prints the bare header and exits 0", () => {
   // python3 sessions.py --dir <fixture>/projects --agent nobody
   const { code, out, err } = capture(["--dir", DIR, "--agent", "nobody"]);
@@ -421,7 +481,7 @@ test("no session matched warns, prints the bare header and exits 0", () => {
 });
 
 test("--json prints every session and the aggregate under sessions.py's keys", () => {
-  const { out } = capture(["--dir", DIR, "--match", ORCH, ...MARKS, ...GREPS, "--json"]);
+  const { out } = capture(["--dir", DIR, "--match", ORCH, ...MARKS, ...GREPS, ...COUNTS, "--json"]);
   const doc = JSON.parse(out) as {
     sessions: Record<string, unknown>[];
     aggregate: Record<string, unknown>;
@@ -447,6 +507,7 @@ test("--json prints every session and the aggregate under sessions.py's keys", (
     "marks",
     "phases",
     "grep",
+    "count",
   ]);
   assert.deepEqual(Object.keys(doc.aggregate), [
     "sessions",
@@ -461,12 +522,18 @@ test("--json prints every session and the aggregate under sessions.py's keys", (
     "cost",
     "phases",
     "grep",
+    "count",
     "tools",
   ]);
   const alpha = doc.sessions[0]!;
   assert.equal(alpha.cost, 1.24);
   assert.deepEqual(alpha.marks, { code: 1, pr: 9 });
   assert.deepEqual(alpha.phases, { "(start)": 1, code: 8, pr: 2 });
+  assert.deepEqual(alpha.count, { bash: 2, pr: 1 });
+  assert.deepEqual(doc.aggregate.count, {
+    bash: { sessions: 1, calls: 2 },
+    pr: { sessions: 1, calls: 1 },
+  });
   assert.equal(alpha.duration_ms, 1920000);
   assert.ok(out.startsWith('{\n "sessions": [\n  {\n'), "one space of indent");
 });
@@ -480,6 +547,8 @@ test("wrong arguments are usage errors", () => {
   usage([], /^give --match TEXT or --agent NAME$/);
   usage(["--agent", "x", "--mark", "bad=("], /^--mark bad: /);
   usage(["--agent", "x", "--grep", "=x"], /^--grep wants NAME=REGEX, got '=x'$/);
+  usage(["--agent", "x", "--count", "=x"], /^--count wants NAME=REGEX, got '=x'$/);
+  usage(["--agent", "x", "--count", "bad=("], /^--count bad: /);
   usage(["--agent", "x", "--since", "2026-02-30"], /^--since wants YYYY-MM-DD, got '2026-02-30'$/);
   usage(["--agent", "x", "--until", "10/20"], /^--until wants YYYY-MM-DD/);
   usage(["--agent", "x", "--idle", "soon"], /^--idle wants a number/);
