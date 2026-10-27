@@ -2,10 +2,10 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { int, rstrip, splitLines, strip, words } from "./text.mts";
+import { float, int, lstrip, rstrip, splitLines, strip, words } from "./text.mts";
 
-// The expectations are python3's own: s.splitlines(), s.split(), s.strip(), s.rstrip(),
-// and int(s), with null where it raised.
+// The expectations are python3's own: s.splitlines(), s.split(), s.strip(), s.lstrip(), s.rstrip(),
+// int(s) and float(s), with null where they raised.
 const MIXED = " a\tb\x1fc\x85d\u3000e\ufefff ";
 
 test("splitLines breaks at every terminator Python knows, and \\r\\n once", () => {
@@ -42,8 +42,11 @@ test("words of a blank line is empty", () => {
   assert.deepEqual(words(" \t "), []);
 });
 
-test("strip and rstrip take Python's whitespace and leave a byte-order mark", () => {
+test("strip, lstrip and rstrip take Python's whitespace and leave a byte-order mark", () => {
   assert.equal(strip(MIXED), "a\tb\x1fc\x85d\u3000e\ufefff");
+  assert.equal(lstrip(MIXED), "a\tb\x1fc\x85d\u3000e\ufefff ");
+  assert.equal(lstrip("\x1c\x85\u2028x "), "x ");
+  assert.equal(lstrip("\ufeffx"), "\ufeffx");
   assert.equal(rstrip(MIXED), " a\tb\x1fc\x85d\u3000e\ufefff");
   assert.equal(strip(" \t "), "");
   assert.equal(strip("\ufeff---"), "\ufeff---");
@@ -51,6 +54,7 @@ test("strip and rstrip take Python's whitespace and leave a byte-order mark", ()
 });
 
 const INTS: [string, number | null][] = [
+  ["\x1c4", null], // python3: int("\x1c4") raises, the separator is not whitespace to int()
   ["7", 7],
   ["+7", 7],
   ["-7", -7],
@@ -76,4 +80,51 @@ const INTS: [string, number | null][] = [
 test("int reads what Python's int() reads, and null where it raises", () => {
   for (const [s, want] of INTS) assert.equal(int(s), want, JSON.stringify(s));
   assert.ok(Object.is(int("-0"), 0), "no negative zero");
+});
+
+const FLOATS: [string, number | null][] = [
+  ["1", 1],
+  [" 1.5 ", 1.5],
+  ["+2.5", 2.5],
+  ["-7", -7],
+  ["1_000", 1000],
+  ["1_000.5", 1000.5],
+  ["1e3", 1000],
+  ["1E-2", 0.01],
+  ["1e1_0", 1e10],
+  [".5", 0.5],
+  ["5.", 5],
+  ["-0", -0],
+  ["007.50", 7.5],
+  ["\t3\n", 3],
+  ["\x854\u3000", 4],
+  ["-inf", -Infinity],
+  ["+Infinity", Infinity],
+  ["INF", Infinity],
+  ["NaN", NaN],
+  ["-nan", NaN],
+  ["\x1c4", null],
+  ["\ufeff1", null],
+  ["inf_", null],
+  ["infinit", null],
+  ["1__0", null],
+  ["_1", null],
+  ["1_", null],
+  ["1_.5", null],
+  ["1._5", null],
+  ["", null],
+  ["  ", null],
+  [".", null],
+  ["+", null],
+  ["e3", null],
+  ["1e", null],
+  ["0x10", null],
+  ["1,5", null],
+  ["x", null],
+  ["3 4", null],
+];
+
+test("float reads what Python's float() reads, and null where it raises", () => {
+  for (const [s, want] of FLOATS) assert.equal(float(s), want, JSON.stringify(s));
+  assert.ok(Object.is(float("-0"), -0), "a negative zero kept");
 });

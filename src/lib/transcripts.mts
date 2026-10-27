@@ -17,6 +17,7 @@
 import { closeSync, opendirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
+import { int, words } from "./text.mts";
 
 /** A leading `~` or `~/`, as Python's expanduser: HOME without its trailing slashes. */
 export const expandHome = (p: string, env: NodeJS.ProcessEnv = process.env): string => {
@@ -48,15 +49,6 @@ const tag = (k: string): RegExp => new RegExp(`<${k}>([^<]+)</${k}>`);
 const TASK_ID = tag("task-id");
 const TOOL_USE_ID = tag("tool-use-id");
 const TOKENS = tag("subagent_tokens");
-
-/**
- * Python's whitespace, as the body of a character class: what `str.split()` and
- * `str.strip()` use. JavaScript's lacks U+001C–U+001F and U+0085, and adds U+FEFF.
- */
-export const PY_WS =
-  "\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
-const PY_WS_RUN = new RegExp(`[${PY_WS}]+`);
-const PY_WS_EDGES = new RegExp(`^[${PY_WS}]+|[${PY_WS}]+$`, "g");
 
 /** A JSON object, which is what Python's `isinstance(v, dict)` asks of a parsed record. */
 export const isDict = (v: unknown): v is Record<string, unknown> =>
@@ -210,16 +202,14 @@ export function resultText(block: Record<string, unknown>): string {
       .map((b) => (typeof b.text === "string" ? b.text : ""))
       .join(" ");
   const s = typeof c === "string" ? c : c ? JSON.stringify(c) : "";
-  const words = s.replace(PY_WS_EDGES, "").split(PY_WS_RUN).filter(Boolean);
-  return head(words.join(" "), 80);
+  return head(words(s).join(" "), 80);
 }
 
-/** Python `int(s)`: surrounding whitespace, a sign, and underscores between digits. */
+/** Python `int(s)`, which raises on what it cannot read. */
 function pyInt(s: string): number {
-  const t = s.replace(PY_WS_EDGES, "");
-  if (!/^[+-]?\d+(?:_\d+)*$/.test(t))
-    throw new Error(`invalid literal for int() with base 10: '${s}'`);
-  return Number(t.replaceAll("_", ""));
+  const n = int(s);
+  if (n === null) throw new Error(`invalid literal for int() with base 10: '${s}'`);
+  return n;
 }
 
 /** Each `<task-notification>` span in a raw line that names a task and its subagent's tokens. */
