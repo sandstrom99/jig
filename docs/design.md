@@ -1,7 +1,7 @@
 # jig — design
 
 Tools about coding agents: run them, record what they did, measure it, improve them,
-and ship the skills and agents that drive them to every machine. One command, `jig`,
+and ship the skills that drive them to every machine. One command, `jig`,
 with verbs. One Claude Code plugin, shipped from this repository. Nothing built, and
 nothing installed beyond a clone.
 
@@ -20,12 +20,16 @@ jigs.
 | Is | Is not |
 |---|---|
 | Tools that run, record, measure and improve coding agents and the skills that drive them, on any repository | A product's own tooling. That stays in the product, beside the code it knows |
-| The skills and agents those tools serve, shipped as one plugin | Machine configuration. Rules, machine manifests and schedules stay in agent-kit |
+| The skills those tools serve, shipped as one plugin | Machine configuration. Rules, machine manifests and schedules stay in agent-kit |
+| The record, the measure, the retro and the drawing that any way of running agents can use | A way of working. The orchestrate skill and its agents are the person's own method and live in agent-kit; jig records, measures and draws for it and takes nothing of it |
 | The records every run leaves, and the verbs that read them | A tracker. cairn is the worklist, and jig knows no tracker |
 | One command on PATH | An MCP server, a daemon, a web page |
 
 ### The loop it exists to serve
 
+0. **Start.** The moment someone says "we should build a tool for this", the `start`
+   skill says where it belongs, which rung it is, and what it keeps from its first run;
+   the `audit` skill holds a tool that already exists to the same rules.
 1. **Run.** A skill or an agent does work in a session: an orchestrated change, a scout.
 2. **Record.** The run leaves a row in its log with `jig log <name> append`, and the
    session leaves its transcript where the harness keeps it.
@@ -37,7 +41,8 @@ jigs.
 5. **Ship.** A machine pulls the install, and every session on it has the new tool.
 
 Nothing in the loop is a person typing a number from memory. Every figure a retro shows
-is read from a record a verb wrote or the harness kept.
+is read from a record a verb wrote or the harness kept. And nothing in it is a person
+naming a skill: the skills are reached by what the person says, in their own words.
 
 ---
 
@@ -55,6 +60,8 @@ is read from a record a verb wrote or the harness kept.
 | Harness | Claude Code first. `src/lib/transcripts.mts` is the one module that knows its transcript format; a second harness is a second reader behind the same verbs, never a second set of verbs |
 | Records | Under `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. A run log is a TSV whose header the verb owns: a skill names the columns it fills, the verb writes the row, and a column the log does not know is an error, not a ragged row. Never inside a checkout (§5) |
 | Visuals | One verb, `jig draw <kind>`, is the agent's text UI: bars first, then whatever a report turns out to need, a table, a tree, a list. A kind is a few dozen lines in that one file, never a verb or a file of its own, available to any tool that benefits and required by none. The `draw` skill in the plugin is the shared collection of how to show a thing: when a picture earns its place, which kind, and the sketches that need no code at all, a call tree, a file tree, a diff of a shape, a Mermaid diagram, so a pull request body, a hand-back and a retro draw from one place instead of each carrying its own rules |
+| Guide | jig is also how a tool starts. The `start` skill turns "we should build a tool for this" into a one-screen plan along the ladder, and the `audit` skill holds an existing tool to the same rules and names three edits. Both are reached by what the person says, never by a slash form: every skill the plugin ships that an agent should take unasked is open to model invocation and carries the person's own phrasings in its description, and whether it fires on them is measured with a plugin eval, the ladder's third rung, before anything is tuned |
+| Orchestration | Not jig's. How the person runs agents on a task, the orchestrate skill and its explorer, coder and reviewer, is their way of working and lives in agent-kit. jig gives it the record (`jig log orchestrate`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
 | Dependency direction | Down only. A skill calls `jig …`. Code knows no skill, no model, no project and no tracker. What is one person's or one repository's, a path, a tracker, a budget, reaches a verb as a flag and sits in the skill under *In this repository* |
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
 | Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
@@ -181,13 +188,13 @@ src/
     <name>.mts               one verb; <name>.test.mts beside it
   contract.test.mts          the verb contract of §4, held
   smoke.test.mts             the real jig under the real node: --help, and every verb's --help
-plugins/jig/                 the Claude Code plugin: .claude-plugin/plugin.json, skills/, agents/, hooks/
+plugins/jig/                 the Claude Code plugin: .claude-plugin/plugin.json and skills/; no agents and no hooks, on purpose
 .claude-plugin/marketplace.json   the repository root is the marketplace the plugin installs from
 docs/design.md               this file
 AGENTS.md                    how to work here; CLAUDE.md adds what is Claude Code's own
 ```
 
-A skill lives in `plugins/jig/skills/<name>/` and an agent in `plugins/jig/agents/`,
+A skill lives in `plugins/jig/skills/<name>/`,
 because that is where the plugin finds them and the plugin is how a machine gets them.
 There is no `content/` and no per-machine selection here: a machine takes the whole
 plugin or none of it, and agent-kit is where a machine says which.
@@ -200,10 +207,10 @@ plugin or none of it, and agent-kit is where a machine says which.
 |---|---|
 | Install | `git clone https://github.com/sandstrom99/jig ~/.local/share/jig && ln -s ~/.local/share/jig/bin/jig ~/.local/bin/jig`. Node 24 on PATH is the one requirement; `jig doctor` says whether the rest holds |
 | Update | `git -C ~/.local/share/jig pull --ff-only`. Nothing to install after it |
-| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. The plugin loads in place from the install, so a pull updates the skills too |
+| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. Claude Code copies a directory plugin into its own cache, keyed by the version in `plugin.json`, so a pull in the install updates the verbs at once and the skills only after `claude plugin update jig@jig`; agent-kit runs that when its apply finds the install moved |
 | agent-kit | A machine manifest line names the marketplace and the plugin; `agent-kit apply` runs the two commands above and `agent-kit status` reports drift. agent-kit knows the path and the plugin's name, and nothing else about jig |
 | Where work happens | Never in the install. A development clone anywhere else, and worktrees beside it. `bin/jig` in a development clone runs that clone's `src/`, so `export PATH="$PWD/bin:$PATH"` puts the checkout's `jig` first for the length of a shell |
-| After a merge | Pull the install. Every session on the machine, and every routine agent-kit runs, uses `jig` from there |
+| After a merge | Pull the install, then `claude plugin update jig@jig`. Every session on the machine, and every routine agent-kit runs, uses `jig` from there |
 | Other machines | The same clone and link, which agent-kit's bootstrap of a new machine does. The devbox runs routines against its install |
 
 ---
@@ -298,7 +305,10 @@ The rules the code under `src/` follows. Each has a file that shows it.
 
 - **A generator, `jig new <verb>`.** The contract test plus one existing verb is the
   scaffold, and it cannot go stale. Invyte's `create-skill` is a generator from March
-  2026 and matches nothing about how skills are built there now.
+  2026 and matches nothing about how skills are built there now. The `start` skill is
+  the guide, not a generator: it ends with a plan, and the first change is made the way
+  the repository it lands in says. A verb that lays down a verb's files comes, if ever,
+  when that plan has been carried out by hand often enough to know what it writes.
 - **An MCP server.** cairn's reasons hold: the CLI is needed anyway for hooks and
   routines, the shell is the surface agents use, and a second surface with the same
   verbs is a second thing to keep true.
