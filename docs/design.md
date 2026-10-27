@@ -113,7 +113,8 @@ the header is complete, and `--json` the line under the table states once.
 | `jig bars` | text bars from panels on stdin, the one visual every report uses | stdin | nothing |
 | `jig eval <agent> cases \| run \| score \| clean` | measure an agent file against gold from a repository's merged changes, variant against variant | a repository, `claude -p` | the eval's state directory |
 
-Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `eval` is
+Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `bars`
+renders what it is handed and is not a read verb, so it has none. `eval` is
 round two; the rest is round one, and `doctor` with the lib is the first commit.
 
 ### What is not a verb
@@ -266,7 +267,9 @@ The rules the code under `src/` follows. Each has a file that shows it.
   output still on its way to a pipe at 64 KB.
 - **The answer goes to stdout through `answer`, everything else to stderr through
   `say` and `warn`.** With `--json` stdout is the JSON and nothing else, since an agent
-  parses it. An empty answer prints nothing and exits 0.
+  parses it. An empty answer prints nothing and exits 0. A port whose JSON has to match
+  the script it replaces, Python's one-space indent or a dict order `JSON.stringify`
+  would change, prints that JSON itself and says why in a comment.
 - **A helper moves to `src/lib/` when a second verb needs it,** and the lib file's
   header says what it replaced. `src/lib/` imports only `node:` modules and other lib
   files.

@@ -54,6 +54,8 @@ file, with its reason.
 | Verb | What |
 |---|---|
 | `jig doctor [--json]` | is this install healthy: Node, the install clone, the bin link, PATH, the state directory, the plugin |
+| `jig sections <file> [--level N] [--json]` | words per section of a skill or an agent file, as bars input, to set what the text spends against what runs exercise |
+| `jig bars [--width N] [--per UNITS]` | text bars from panels on stdin, the one visual every report uses; the scale goes to stderr |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. The verbs
 for the run log, the sessions, the cost, the sections and the bars are round one and
