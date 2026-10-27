@@ -66,7 +66,7 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
 | Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
 | Tracker | None named here. A machine that tracks jig's own work does so through its own rules |
-| Versions | `0.1.0` everywhere, no releases, no tags, no migrations yet. `git pull --ff-only` in the install is the update, and a breaking change says so in its pull request |
+| Versions | `0.1.0` everywhere, no releases, no tags, no migrations yet. `git pull --ff-only` in the install is the update, and a breaking change says so in its pull request. Bumping the version on every skill change would make `claude plugin update` copy the plugin again, and is not taken while there are no releases: the reinstall after a pull is the plugin's update (§7) |
 
 ---
 
@@ -244,10 +244,10 @@ plugin or none of it, and agent-kit is where a machine says which.
 |---|---|
 | Install | `git clone https://github.com/sandstrom99/jig ~/.local/share/jig && ln -s ~/.local/share/jig/bin/jig ~/.local/bin/jig`. Node 24 on PATH is the one requirement; `jig doctor` says whether the rest holds |
 | Update | `git -C ~/.local/share/jig pull --ff-only`. Nothing to install after it |
-| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. Claude Code copies a directory plugin into its own cache, keyed by the version in `plugin.json`, so a pull in the install updates the verbs at once and the skills only after `claude plugin update jig@jig`; agent-kit runs that when its apply finds the install moved |
+| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. Claude Code copies a directory plugin into its own cache, `~/.claude/plugins/cache/jig/jig/<version>/`, keyed by the version in `plugin.json`, so a pull in the install updates the verbs at once and the skills not at all while the version stays the same: `claude plugin update jig@jig` answers "already at the latest version" and keeps the old copy, and only a reinstall copies again, `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig`. agent-kit's apply compares the copy's content with the install's and does that reinstall when they differ |
 | agent-kit | A machine manifest line names the marketplace and the plugin; `agent-kit apply` runs the two commands above and `agent-kit status` reports drift. agent-kit knows the path and the plugin's name, and nothing else about jig |
 | Where work happens | Never in the install. A development clone anywhere else, and worktrees beside it. `bin/jig` in a development clone runs that clone's `src/`, so `export PATH="$PWD/bin:$PATH"` puts the checkout's `jig` first for the length of a shell |
-| After a merge | Pull the install, then `claude plugin update jig@jig`. Every session on the machine, and every routine agent-kit runs, uses `jig` from there |
+| After a merge | Pull the install, then refresh the plugin's copy: `agent-kit apply`, or by hand `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig`. Not `claude plugin update jig@jig`, which does nothing at an unchanged version. Every session on the machine, and every routine agent-kit runs, uses `jig` from there; a session already open keeps the skills it loaded until it restarts |
 | Other machines | The same clone and link, which agent-kit's bootstrap of a new machine does. The devbox runs routines against its install |
 
 ---

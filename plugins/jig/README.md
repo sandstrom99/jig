@@ -18,9 +18,7 @@ skills/audit/                "is there something jig would improve here": an exi
 
 The repository root is a marketplace (`.claude-plugin/marketplace.json`) that lists this
 plugin. Register the install once per machine, the clone kept at `main` that `jig` runs
-from too, never a checkout that is worked in. Claude Code copies the plugin into its own cache,
-keyed by the version in `plugin.json`, so a pull in the install updates the verbs at once
-and the skills only after `claude plugin update jig@jig`; run it after every pull.
+from too, never a checkout that is worked in.
 
 ```bash
 claude plugin marketplace add ~/.local/share/jig
@@ -34,6 +32,18 @@ claude plugin install jig@jig
 
 or for one repository, with `"enabledPlugins": {"jig@jig": true}` in its
 `.claude/settings.json`.
+
+Claude Code copies the plugin into its own cache, keyed by the version in `plugin.json`,
+so a pull in the install updates the verbs at once and the skills not at all while the
+version stays the same: `claude plugin update jig@jig` answers "already at the latest
+version" and keeps the old copy. After every pull, reinstall, which is the only thing that
+copies again; `agent-kit apply` does the same when the copy differs from the install:
+
+```bash
+claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig
+```
+
+A session already open keeps the skills it loaded until it restarts.
 
 ## It needs `jig`
 

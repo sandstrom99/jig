@@ -31,7 +31,9 @@ cost; `draw` says which text view fits a point; `start` answers "we should build
 it belongs, which rung of the ladder it is and what it keeps from its first run; and
 `audit` answers "is there something jig would improve in this tool" with three edits.
 
-Update with `git -C ~/.local/share/jig pull --ff-only`. There is nothing to run after it.
+Update with `git -C ~/.local/share/jig pull --ff-only`. The verbs change at once. The
+skills are a copy Claude Code keeps, refreshed by the reinstall in
+[plugins/jig/README.md](plugins/jig/README.md) or by `agent-kit apply`.
 
 > [!WARNING]
 > jig is early. Its shape still changes, there are no releases or migrations yet, and a
