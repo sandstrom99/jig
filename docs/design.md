@@ -139,7 +139,7 @@ temporary directory. Nothing lands in a checkout.
 ```
 ~/.local/state/jig/
 ├── log/<name>.tsv        one run log per tool, header first, tab-separated, UTF-8
-└── eval/<repo>/          round two: cases, checkouts, runs and plants of one repository's evals
+└── eval/<repo>/          cases, checkouts, runs and plants of one repository's evals (what was `~/.local/state/agent-kit-eval/<repo>/`, moved once, with the old root rewritten to the new in the recorded runs, since drift and some pointers were recorded as absolute paths)
 ```
 
 A **run log** is a TSV because a person reads it in a terminal and a spreadsheet opens
@@ -275,7 +275,9 @@ The rules the code under `src/` follows. Each has a file that shows it.
   header says what it replaced. `src/lib/` imports only `node:` modules and other lib
   files.
 - **A child process starts through `src/lib/proc.mts` with an argument array,** never a
-  shell string.
+  shell string, and without git's location variables, `GIT_DIR` and its kin, which git
+  exports to its hooks: a verb acts on the directory it names, never on the repository a
+  parent happened to set, and a test that runs git does so in a repository it made.
 - **Logic is exported, and what touches the world is a parameter:** `env = process.env`,
   a root directory, a runner passed in. That is what lets the test beside the file call
   the logic without a machine to match.

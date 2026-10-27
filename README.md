@@ -59,10 +59,10 @@ file, with its reason.
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
 | `jig sections <file> [--level N] [--json]` | words per section of a skill or an agent file, as bars input, to set what the text spends against what runs exercise |
 | `jig draw bars [--width N] [--per UNITS]` | the agent's text UI, first kind: text bars from panels on stdin, the scale on stderr |
+| `jig eval <agent> cases \| run \| score \| clean --repo DIR [--baseline V] [--name N] [--premise] [--drift N] [--with-agent FILE] [--only IDS] [--fresh] [--jobs N]` | measure an agent file against gold from a repository's merged changes, variant against variant; explorer and reviewer are the two agent kinds |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
-renders what it is handed and is not a read verb. The agent eval is round two and
-arrives next.
+renders what it is handed and is not a read verb. The agent eval is `jig eval`.
 
 ## Read further
 
