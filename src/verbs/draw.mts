@@ -1,8 +1,8 @@
-// jig bars — text bar panels, aligned and narrow enough for a phone.
+// jig draw — the agent's text UI: a kind of drawing from what stdin hands it.
 //
-//   jig bars [--width N] [--per UNITS]
+//   jig draw bars [--width N] [--per UNITS]
 //
-// Input on stdin, one panel per block, blocks separated by a blank line. A block's first
+// `bars` draws text bar panels, aligned and narrow enough for a phone. Input on stdin, one panel per block, blocks separated by a blank line. A block's first
 // line is its title; every other line is `label value`, where the value may carry a
 // leading `~` for an estimate:
 //
@@ -18,18 +18,23 @@
 // fixes one scale for every panel. A bar rounds half up, and a positive value never
 // vanishes: it gets one block at least. The scale used goes to stderr, never into the
 // panel, so the panel pastes into a report as it is.
+//
+// A kind is a few dozen lines in this file, chosen by the first positional: a table, a
+// tree or a list joins bars here rather than becoming a verb of its own. Any tool whose
+// output reads better drawn may pipe into a kind, and none is required to.
 
 import { readFileSync } from "node:fs";
-import { type ArgSpec, onlyFlags, parseArgs } from "../lib/args.mts";
+import { type ArgSpec, type ParsedArgs, onlyFlags, parseArgs } from "../lib/args.mts";
 import { UsageError } from "../lib/cli.mts";
 import { general } from "../lib/format.mts";
 import { DIGITS, int, rstrip, splitLines, strip } from "../lib/text.mts";
 
-export const name = "bars";
-export const summary = "text bars from panels on stdin";
+export const name = "draw";
+export const summary = "the agent's text UI: bars from panels on stdin, more kinds to come";
 export const spec: ArgSpec = { value: ["width", "per"] };
 
-const USAGE = "jig bars [--width N] [--per UNITS]";
+const USAGE = "jig draw bars [--width N] [--per UNITS]";
+const KINDS = ["bars"];
 const BLOCK = "█";
 
 export type Row = { label: string; raw: string; value: number };
@@ -135,9 +140,8 @@ export function draw(
   return { lines, scales };
 }
 
-export function run(argv: string[], stdin = (): string => readFileSync(0, "utf8")): number {
-  const { pos, opts } = parseArgs(argv, spec);
-  onlyFlags(pos, USAGE);
+/** The `bars` kind: the panels on stdin, drawn to stdout, their scales to stderr. */
+function bars(opts: ParsedArgs["opts"], stdin: () => string): number {
   const w = typeof opts.width === "string" ? widthOf(opts.width) : 24;
   let per: number | undefined;
   if (typeof opts.per === "string") {
@@ -150,4 +154,13 @@ export function run(argv: string[], stdin = (): string => readFileSync(0, "utf8"
   for (const s of scales) console.error(s);
   console.log(lines.join("\n"));
   return 0;
+}
+
+export function run(argv: string[], stdin = (): string => readFileSync(0, "utf8")): number {
+  const { pos, opts } = parseArgs(argv, spec);
+  const [kind, ...rest] = pos;
+  if (kind === undefined) throw new UsageError(`jig draw <kind>; kinds: ${KINDS.join(", ")}`);
+  if (kind !== "bars") throw new UsageError(`unknown kind "${kind}"; kinds: ${KINDS.join(", ")}`);
+  onlyFlags(rest, USAGE);
+  return bars(opts, stdin);
 }

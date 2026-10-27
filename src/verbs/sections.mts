@@ -9,7 +9,7 @@
 //
 // It exists to set what a skill or an agent file spends against what its runs exercise:
 // the answer is `WORDS BY SECTION` and one `<section> <words>` line each, the panel
-// `jig bars` draws, and the total goes to stderr. Words are counted the way Python's
+// `jig draw bars` draws, and the total goes to stderr. Words are counted the way Python's
 // `str.split()` counts them, so the numbers match the script this verb replaced.
 
 import { readFileSync } from "node:fs";

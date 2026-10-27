@@ -54,6 +54,7 @@ is read from a record a verb wrote or the harness kept.
 | Shipping | A clone at `~/.local/share/jig`, kept at `main` and never worked in, is the install. `bin/jig` is linked into `~/.local/bin`. The plugin ships from `plugins/jig/` and the repository root is its marketplace. agent-kit's machine manifest names the marketplace, so a machine gets every tool in one line (§7) |
 | Harness | Claude Code first. `src/lib/transcripts.mts` is the one module that knows its transcript format; a second harness is a second reader behind the same verbs, never a second set of verbs |
 | Records | Under `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. A run log is a TSV whose header the verb owns: a skill names the columns it fills, the verb writes the row, and a column the log does not know is an error, not a ragged row. Never inside a checkout (§5) |
+| Visuals | One verb, `jig draw <kind>`, is the agent's text UI: bars first, then whatever a report turns out to need, a table, a tree, a list. A kind is a few dozen lines in that one file, never a verb or a file of its own, available to any tool that benefits and required by none. The `draw` skill in the plugin is the shared collection of how to show a thing: when a picture earns its place, which kind, and the sketches that need no code at all, a call tree, a file tree, a diff of a shape, a Mermaid diagram, so a pull request body, a hand-back and a retro draw from one place instead of each carrying its own rules |
 | Dependency direction | Down only. A skill calls `jig …`. Code knows no skill, no model, no project and no tracker. What is one person's or one repository's, a path, a tracker, a budget, reaches a verb as a flag and sits in the skill under *In this repository* |
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
 | Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
@@ -107,20 +108,20 @@ the header is complete, and `--json` the line under the table states once.
 | `jig log <name> schema [--columns]` | the log's columns; with `--columns`, declare or extend them, append-only | the log | the header |
 | `jig log <name> import <file>` | bring an existing TSV in, padding rows written under an older, shorter header | a file | the log |
 | `jig log` | every log, with its row count and period | the state directory | nothing |
-| `jig sessions --match … [--mark] [--grep] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, with active minutes by phase, tool errors, redos, tokens by subagent kind and the cost the harness recorded; `--paths` for the files, `--bars` for the panels `jig bars` draws | the harness's transcripts | nothing |
+| `jig sessions --match … [--mark] [--grep] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, with active minutes by phase, tool errors, redos, tokens by subagent kind and the cost the harness recorded; `--paths` for the files, `--bars` for the panels `jig draw bars` draws | the harness's transcripts | nothing |
 | `jig cost <transcript…> [--rates]` | what sessions cost at list price, from their token counts | transcripts, a rates file | nothing |
 | `jig sections <file>` | words per section of a skill or an agent file, to set what the text spends against what runs exercise | a Markdown file | nothing |
-| `jig bars` | text bars from panels on stdin, the one visual every report uses | stdin | nothing |
+| `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |
 | `jig eval <agent> cases \| run \| score \| clean` | measure an agent file against gold from a repository's merged changes, variant against variant | a repository, `claude -p` | the eval's state directory |
 
-Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `bars`
+Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
 renders what it is handed and is not a read verb, so it has none. `eval` is
 round two; the rest is round one, and `doctor` with the lib is the first commit.
 
 ### What is not a verb
 
-- **Rendering a report.** The skills compose the report from what the verbs print; the
-  visual is `jig bars`, and that is as far as rendering goes.
+- **A kind of drawing as a verb.** Bars, a table, a tree are kinds of `jig draw`, in one
+  file; the skills compose a report around what it draws, and none is made to use it.
 - **Appending to a log by hand.** A skill that tells an agent to write a TSV line is the
   failure `jig log append` exists to end: the orchestrate log reached four header
   generations with no marker that way.

@@ -1,4 +1,4 @@
-// bars.test.mts: `jig bars` on panels handed in as text, never the real stdin. The golden
+// draw.test.mts: `jig draw` and its kinds on panels handed in as text, never the real stdin. The golden
 // tests hold the CLI's stdout and stderr byte for byte to what the Python script it
 // replaced printed for the same input, pasted in as it was.
 
@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { UsageError } from "../lib/cli.mts";
 import { ROOT } from "../lib/paths.mts";
 import { runSync } from "../lib/proc.mts";
-import { parse, run } from "./bars.mts";
+import { parse, run } from "./draw.mts";
 
 const MAIN = join(ROOT, "src", "main.mts");
 const IN = "UPDATES MERGED\nstaging 35\nproduction 21\n\nPER MONTH\nbefore 12\nnow ~45\n";
@@ -23,8 +23,13 @@ const panels = (n: [number, number, number, number]): string[] => [
   `                 now         ~45  ${b(n[3])}`,
 ];
 
-/** `run` on `input` as stdin, with stdout and stderr captured line by line. */
+/** `run` of the bars kind on `input` as stdin, with stdout and stderr captured line by line. */
 function bars(argv: string[], input: string): { code: number; out: string[]; err: string[] } {
+  return draw(["bars", ...argv], input);
+}
+
+/** `run` on `input` as stdin, with stdout and stderr captured line by line. */
+function draw(argv: string[], input: string): { code: number; out: string[]; err: string[] } {
   const out: string[] = [];
   const err: string[] = [];
   const [log, error] = [console.log, console.error];
@@ -37,6 +42,18 @@ function bars(argv: string[], input: string): { code: number; out: string[]; err
     console.error = error;
   }
 }
+
+test("no kind, or a kind that does not exist, is a usage error naming the kinds", () => {
+  assert.throws(() => draw([], IN), { message: "jig draw <kind>; kinds: bars" });
+  assert.throws(() => draw(["pie"], IN), { message: 'unknown kind "pie"; kinds: bars' });
+  for (const argv of [[], ["pie"], ["--width", "10"]])
+    assert.throws(() => draw(argv, IN), UsageError, argv.join(" "));
+});
+
+test("the bars kind draws, and a second positional after it is a usage error", () => {
+  assert.equal(draw(["bars"], IN).code, 0);
+  assert.throws(() => draw(["bars", "extra"], IN), UsageError);
+});
 
 test("two panels share one column layout, and a ~ value draws as its number", () => {
   const { code, out, err } = bars([], IN);
@@ -93,15 +110,15 @@ const GOLDEN = `${IN}\nWITH ODDITIES\nnot much 0.4\n  spaced   out   1_000\nneg 
 /** Lines as a stream prints them, each ending in a newline. */
 const printed = (lines: string[]): string => lines.map((l) => `${l}\n`).join("");
 
-/** `jig bars …` on GOLDEN as the CLI runs it, held to what the script printed. */
+/** `jig draw bars …` on GOLDEN as the CLI runs it, held to what the script printed. */
 function golden(argv: string[], stdout: string[], stderr: string[]): void {
-  const r = runSync(process.execPath, [MAIN, "bars", ...argv], { input: GOLDEN });
+  const r = runSync(process.execPath, [MAIN, "draw", "bars", ...argv], { input: GOLDEN });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, printed(stdout));
   assert.equal(r.stderr, printed(stderr));
 }
 
-test("golden: jig bars prints what bars.py printed", () => {
+test("golden: jig draw bars prints what bars.py printed", () => {
   // python3 -I bars.py < GOLDEN: stdout, then stderr.
   golden(
     [],
@@ -124,7 +141,7 @@ test("golden: jig bars prints what bars.py printed", () => {
   );
 });
 
-test("golden: jig bars --width 10 prints what bars.py --width 10 printed", () => {
+test("golden: jig draw bars --width 10 prints what bars.py --width 10 printed", () => {
   // python3 -I bars.py --width 10 < GOLDEN: stdout, then stderr.
   golden(
     ["--width", "10"],
