@@ -10,6 +10,8 @@
 import type { ArgSpec } from "../lib/args.mts";
 import { type CliBody, usageFromHeader } from "../lib/cli.mts";
 import * as doctor from "./doctor.mts";
+import * as draw from "./draw.mts";
+import * as sections from "./sections.mts";
 
 export type Verb = { name: string; summary: string; spec: ArgSpec; run: CliBody };
 
@@ -17,4 +19,4 @@ export type Verb = { name: string; summary: string; spec: ArgSpec; run: CliBody 
 export const header = (name: string): string =>
   usageFromHeader(new URL(`./${name}.mts`, import.meta.url).href);
 
-export const VERBS: Verb[] = [doctor];
+export const VERBS: Verb[] = [doctor, sections, draw];
