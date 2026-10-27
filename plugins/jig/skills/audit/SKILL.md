@@ -17,7 +17,7 @@ moment, and the session takes it in one of two ways:
   it behind the scenes and bring back the three edits in plain words, two or three
   sentences, with the full report offered in a clause. No table, no rung, unless asked.
 - **As the task**, when the person asks for the audit itself or to go through several
-  tools: one line saying the audit is running, then the report below in full.
+  tools: one line saying the audit is running, then the report below.
 
 `/jig:audit` exists for someone who wants to name it, and is not the way.
 
@@ -29,6 +29,11 @@ the question is cost, speed or reliability; run this when the question is shape.
 
 Three edits, never more, each one rule. A fourth goes nowhere. The report is terminal
 text and goes nowhere else unless the person asks.
+
+Sections 1 to 4 are the method: how the session reads the tool and decides. They
+produce working notes, the rule table and the rung, and those notes are not the report.
+The person reads the result, in the shape **The report** gives, and asks for the notes
+when they want them.
 
 ## 1. Find the tool whole
 
@@ -82,38 +87,53 @@ rung 4 that skipped 3 is the common finding, and the edit is almost always the m
 
 Rank the breaks by what they cost: a missing record first, since every later question
 depends on it; a skipped measure next; then the rule whose fix is smallest for what it
-removes. Each edit is one line, says which rule it serves, and is something one pull
-request does. Decline to list what is true and small, and say so in a word under the
-table rather than as a fourth point.
+removes. Each edit is something one pull request does. Decline to list what is true and
+small, and say so in a clause rather than as a fourth point.
+
+Each edit is written for the person, in three parts and plain words: what is wrong, why
+it costs something, the one change. The reason is the rule's *Why* column said about
+this tool, never the rule's number: "it keeps no record of its runs, so any later
+question about it is memory rather than measurement", not "breaks rule 4". The person
+has not read this file, and a number asks them to before they can judge the edit.
 
 ## The report
 
 ```
-<Name> audit: rung <n> of 5, <k> of <m> rules hold
-<One paragraph: what the tool is made of, in what order its parts came, and the one
-thing it does well.>
+<Name>: three things worth doing
 
-| # | Rule | | Evidence |
-|---|---|---|---|
-| 1 | by hand first | holds | the skill came three days before the first script |
-| 4 | keeps a record | breaks | no log; the only record is the transcripts |
-…
-
-*Three edits*
-1. <rule n> <what breaks, one clause> → <the edit, one line>
+1. **<What is wrong, in plain words.>** <Why it costs something, one sentence.>
+   Edit: <the one change, one line>.
 2. …
 3. …
 
-_Not listed: <the small true things, in a clause>._
+_<What is true and small, in a clause.> The rule-by-rule table is here if you want it._
 ```
+
+That is the whole report. No rule number, no rung, no count of rules held, no paragraph
+on what the tool is made of or in what order its parts came: those are the method's
+vocabulary and the session's working notes, and they go to the person only when asked.
+Where the tool stands may be one plain clause inside an edit, "a skill with a script and
+no test", when it carries the reason. The one thing the tool does well may be one
+sentence above the list, when it changes which edit to take first.
 
 Write in the language of the request. When the person picks an edit, it is made where the
 tool lives, the way that repository says work lands, and the `start` skill's plan shape
 fits a tool that is being brought up a rung.
 
+## After the report
+
+Feedback on the audit itself, that the report was too long, named things the person
+had no context for, missed what mattered, is feedback on this skill, and the edit is
+made here, in this file, by pull request, the same turn. Not in a memory on the machine
+the session runs on: the person works from several machines and a memory steers one,
+while the skill steers every session that loads the plugin. Design §2, *Feedback*,
+says why, and the same holds for a tool the audit found wanting: the edit lands where
+the tool lives.
+
 ## Going through many tools
 
-Asked to go through a set, audit each on its own and then one line per tool: its name,
-its rung, its count of rules held, its first edit. The set's own finding is the rule
-most tools break, which is usually the record or the measure, and that is where one
-shared edit, a log declared for all of them, pays for the whole round.
+Asked to go through a set, audit each on its own and then one line per tool: its name
+and its first edit, in the same plain words. The set's own finding is what most of them
+have in common, usually that none keeps a record of its runs or none was measured
+before it chose a model, and that is where one shared edit, a log declared for all of
+them, pays for the whole round.
