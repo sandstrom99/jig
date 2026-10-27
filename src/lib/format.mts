@@ -1,6 +1,6 @@
 // format.mts: numbers printed the way Python prints them, so a ported verb's output diffs clean against the script it replaces.
 //
-//   import { fixed, general, mean, median, roundHalfEven } from "../lib/format.mts";
+//   import { fixed, general, mean, median, repr, roundHalfEven, sum } from "../lib/format.mts";
 //   fixed(12.25, 1)   // "12.2", as format(12.25, ".1f")
 //
 // The verbs that follow port Python scripts whose text output other skills read, and the
@@ -153,4 +153,36 @@ export function median(xs: number[]): number {
   const mid = Math.floor(sorted.length / 2);
   // Python computes the even case as (a + b) / 2 in float arithmetic, not the exact mean.
   return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
+/** Python `sum` over floats, which since 3.12 carries a Neumaier compensation, so a plain loop of `+` can land a bit away. */
+export function sum(xs: number[]): number {
+  if (xs.length === 0) return 0;
+  // Python starts from the int 0, which turns a leading -0.0 into 0.0.
+  let f = xs[0]! + 0;
+  let c = 0;
+  for (const x of xs.slice(1)) {
+    const t = f + x;
+    c += Math.abs(f) >= Math.abs(x) ? f - t + x : x - t + f;
+    f = t;
+  }
+  return c !== 0 && Number.isFinite(c) ? f + c : f;
+}
+
+/** Python `repr(x)` of a float: the shortest digits, `.0` on a whole number, an exponent from 1e16 and below 1e-4. */
+export function repr(x: number): string {
+  if (!Number.isFinite(x)) return nonFinite(x);
+  if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
+  const sign = x < 0 ? "-" : "";
+  // With no argument toExponential gives the shortest digits that read back as x, as repr does.
+  const [m, e] = Math.abs(x).toExponential().split("e") as [string, string];
+  const digits = m.replace(".", "");
+  const exp = Number(e);
+  if (exp < -4 || exp >= 16) {
+    const mantissa = digits.length > 1 ? `${digits[0]}.${digits.slice(1)}` : digits;
+    return `${sign}${mantissa}e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
+  }
+  if (exp < 0) return `${sign}0.${"0".repeat(-exp - 1)}${digits}`;
+  if (digits.length <= exp + 1) return `${sign}${digits.padEnd(exp + 1, "0")}.0`;
+  return `${sign}${digits.slice(0, exp + 1)}.${digits.slice(exp + 1)}`;
 }

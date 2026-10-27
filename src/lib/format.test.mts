@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fixed, general, mean, median, roundHalfEven } from "./format.mts";
+import { fixed, general, mean, median, repr, roundHalfEven, sum } from "./format.mts";
 
 // Each expectation is python3's output for the same literal: format(x, f".{d}f").
 const FIXED: [number, number, string][] = [
@@ -111,4 +111,44 @@ test("median is the middle value, or the two middle values' float mean, and an e
   assert.equal(median([1, 3, 2, 4]), 2.5);
   assert.equal(median([0.1, 0.2]), 0.15000000000000002);
   assert.throws(() => median([]), Error);
+});
+
+// Each expectation is python3's output for the same literal: repr(x).
+const REPR: [number, string][] = [
+  [0.1, "0.1"],
+  [4.7, "4.7"],
+  [7.0, "7.0"],
+  [1e-5, "1e-05"],
+  [0.0001, "0.0001"],
+  [1.5e-7, "1.5e-07"],
+  [1e16, "1e+16"],
+  [9999999999999998.0, "9999999999999998.0"],
+  [1e22, "1e+22"],
+  [123456789012345.6, "123456789012345.6"],
+  [-2.5, "-2.5"],
+  [5e-324, "5e-324"],
+  [-0.0, "-0.0"],
+  [Infinity, "inf"],
+  [NaN, "nan"],
+];
+
+test("repr prints what Python's repr prints for a float", () => {
+  for (const [x, want] of REPR) assert.equal(repr(x), want, `repr(${x})`);
+});
+
+// Each expectation is python3's sum() of the same list; the first three differ from a
+// plain loop of +, which gives 0.9999999999999999, 0.6000000000000001 and 1.0.
+const SUM: [number[], number][] = [
+  [Array.from({ length: 10 }, () => 0.1), 1.0],
+  [[0.1, 0.2, 0.3], 0.6],
+  [[1e100, 1.0, -1e100, 1.0], 2.0],
+  [[1.1, 2.2, 3.3], 6.6],
+  [[0.5, 2, 0.25], 2.75],
+  [[-0.0], 0.0],
+  [[], 0],
+];
+
+test("sum is Python's compensated sum, and a lone -0.0 sums to 0.0 as it does there", () => {
+  for (const [xs, want] of SUM) assert.equal(sum(xs), want, `sum(${JSON.stringify(xs)})`);
+  assert.ok(Object.is(sum([-0.0]), 0));
 });
