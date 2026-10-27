@@ -13,6 +13,9 @@
 
 /** A finite, non-negative double as exactly `m * 2^e`. */
 function exact(a: number): { m: bigint; e: number } {
+  // Zero has no magnitude to place: decoded as a subnormal it would carry e = -1074 and
+  // drag a sum's common base down by a thousand bits.
+  if (a === 0) return { m: 0n, e: 0 };
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, a);
   const bits = view.getBigUint64(0);
@@ -101,12 +104,21 @@ export function general(x: number, precision = 6): string {
 function toDouble(num: bigint, den: bigint, exp2: number): number {
   if (num === 0n) return 0;
   const neg = num < 0n;
-  const abs = neg ? -num : num;
-  // Enough quotient bits that the one sticky bit sits below where Number() rounds.
-  const shift = Math.max(0, 66 - (abs.toString(2).length - den.toString(2).length));
-  const scaled = abs << BigInt(shift);
-  let q = scaled / den;
-  if (scaled % den !== 0n) q |= 1n;
+  let abs = neg ? -num : num;
+  // Bring the quotient to about 66 bits either way: up when it is small, down with a
+  // sticky bit when it is large, so Number() neither overflows nor rounds without the bit
+  // that says something non-zero lay below. A list holding 1e300 beside 1e-300 makes the
+  // exact sum span over a thousand bits.
+  const shift = 66 - (abs.toString(2).length - den.toString(2).length);
+  let sticky = false;
+  if (shift >= 0) abs <<= BigInt(shift);
+  else {
+    const drop = BigInt(-shift);
+    sticky = (abs & ((1n << drop) - 1n)) !== 0n;
+    abs >>= drop;
+  }
+  let q = abs / den;
+  if (sticky || abs % den !== 0n) q |= 1n;
   let v = Number(q);
   let k = exp2 - shift;
   for (; k > 1000; k -= 1000) v *= 2 ** 1000;
@@ -115,12 +127,18 @@ function toDouble(num: bigint, den: bigint, exp2: number): number {
   return neg ? -v : v;
 }
 
-/** Python `statistics.mean`: the exact sum, divided once, rounded once. */
+/**
+ * Python `statistics.mean`: the exact sum, divided once, rounded once. A mean below
+ * 2^-1022 is rounded twice on its way into the subnormal range and may differ from
+ * Python by one unit in the last place; nothing here measures quantities that small.
+ */
 export function mean(xs: number[]): number {
   if (xs.length === 0) throw new Error("mean requires at least one data point");
-  if (!xs.every(Number.isFinite)) return xs.reduce((a, b) => a + b, 0) / xs.length;
+  // Python sums only the non-finite values, so a finite sum that overflows cannot meet -inf.
+  const special = xs.filter((x) => !Number.isFinite(x));
+  if (special.length > 0) return special.reduce((a, b) => a + b, 0) / xs.length;
   const parts = xs.map((x) => ({ neg: x < 0, ...exact(Math.abs(x)) }));
-  const base = Math.min(...parts.map((p) => p.e));
+  const base = parts.reduce((min, p) => Math.min(min, p.e), Infinity);
   const sum = parts.reduce((acc, p) => {
     const term = p.m << BigInt(p.e - base);
     return p.neg ? acc - term : acc + term;

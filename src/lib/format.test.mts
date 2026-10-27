@@ -96,6 +96,12 @@ test("mean is the exact mean, rounded once, and an empty list throws", () => {
   assert.equal(mean([0.1, 0.2, 0.3]), 0.2);
   assert.equal(mean([1e16, 1.0, -1e16]), 0.3333333333333333);
   assert.equal(mean([1, 2, 3, 4]), 2.5);
+  // The exact sum spans over a thousand bits when a zero or a wide range is in the list.
+  assert.equal(mean([0, 1, 2]), 1);
+  assert.equal(mean([5, 0]), 2.5);
+  assert.equal(mean([1e300, 1e-300]), 5e299);
+  assert.equal(mean(Array.from({ length: 1_000_000 }, (_, i) => i)), 499999.5);
+  assert.equal(mean([1e308, 1e308, -Infinity]), -Infinity);
   assert.throws(() => mean([]), Error);
 });
 
