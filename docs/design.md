@@ -171,6 +171,7 @@ src/
     args.mts                 the one parseArgs, and onlyFlags
     paths.mts                ROOT, stateDir
     proc.mts                 child processes, argument arrays only
+    format.mts               numbers printed as Python prints them, so a port diffs clean against the script it replaces
   verbs/
     index.mts                VERBS, the registry main.mts dispatches on, and header(name)
     <name>.mts               one verb; <name>.test.mts beside it

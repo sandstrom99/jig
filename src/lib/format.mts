@@ -1,0 +1,138 @@
+// format.mts: numbers printed the way Python prints them, so a ported verb's output diffs clean against the script it replaces.
+//
+//   import { fixed, general, mean, median, roundHalfEven } from "../lib/format.mts";
+//   fixed(12.25, 1)   // "12.2", as format(12.25, ".1f")
+//
+// The verbs that follow port Python scripts whose text output other skills read, and the
+// proof that a port is equivalent is a byte-for-byte diff of that output. Python rounds
+// half to even on the exact binary value of a float; JavaScript's toFixed rounds a tie
+// up, so `12.25` prints `12.2` there and `12.3` here. Every rounding below is done on the
+// exact value, with BigInt, so a tie is a tie only when the double really sits on it.
+//
+// No dependencies: a fresh machine has no node_modules, and the verbs still run.
+
+/** A finite, non-negative double as exactly `m * 2^e`. */
+function exact(a: number): { m: bigint; e: number } {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, a);
+  const bits = view.getBigUint64(0);
+  const biased = Number((bits >> 52n) & 0x7ffn);
+  const frac = bits & ((1n << 52n) - 1n);
+  // A subnormal has no implicit leading bit and the smallest exponent.
+  if (biased === 0) return { m: frac, e: -1074 };
+  return { m: frac | (1n << 52n), e: biased - 1075 };
+}
+
+/** `m * 2^e * 10^d`, rounded to an integer half to even. */
+function scaledRound({ m, e }: { m: bigint; e: number }, d: number): bigint {
+  let num = m;
+  let den = 1n;
+  if (e >= 0) num <<= BigInt(e);
+  else den <<= BigInt(-e);
+  if (d >= 0) num *= 10n ** BigInt(d);
+  else den *= 10n ** BigInt(-d);
+  const q = num / den;
+  const twice = (num % den) * 2n;
+  return twice > den || (twice === den && q % 2n === 1n) ? q + 1n : q;
+}
+
+/** Python's spelling of a value with no digits: `inf`, `-inf`, `nan`. */
+const nonFinite = (x: number): string => (Number.isNaN(x) ? "nan" : x > 0 ? "inf" : "-inf");
+
+/** Python keeps the sign of a negative that rounds to zero, and of `-0.0`. */
+const negative = (x: number): boolean => x < 0 || Object.is(x, -0);
+
+/** `q` as a decimal with `d` digits after the point, none and no point when `d` is 0. */
+function pointed(q: bigint, d: number): string {
+  if (d === 0) return q.toString();
+  const s = q.toString().padStart(d + 1, "0");
+  return `${s.slice(0, -d)}.${s.slice(-d)}`;
+}
+
+/** Python `format(x, f".{digits}f")`. */
+export function fixed(x: number, digits: number): string {
+  if (!Number.isInteger(digits) || digits < 0)
+    throw new RangeError(`digits is a whole number from 0, not ${digits}`);
+  if (!Number.isFinite(x)) return nonFinite(x);
+  const body = pointed(scaledRound(exact(Math.abs(x)), digits), digits);
+  return negative(x) ? `-${body}` : body;
+}
+
+/** Python `round(x)` and `round(x, n)`; `round(x)` is an int there, so it never gives -0. */
+export function roundHalfEven(x: number, digits = 0): number {
+  if (!Number.isInteger(digits)) throw new RangeError(`digits is a whole number, not ${digits}`);
+  if (!Number.isFinite(x)) return x;
+  const q = scaledRound(exact(Math.abs(x)), digits);
+  const magnitude = Number(digits >= 0 ? pointed(q, digits) : q.toString() + "0".repeat(-digits));
+  if (digits === 0) return negative(x) ? -magnitude + 0 : magnitude;
+  return negative(x) ? -magnitude : magnitude;
+}
+
+/** Strips the zeros a fraction ends in, and the point when nothing is left after it. */
+const trimmed = (s: string): string => (s.includes(".") ? s.replace(/\.?0+$/, "") : s);
+
+/** Python `format(x, "g")`, and `format(x, f".{precision}g")`. */
+export function general(x: number, precision = 6): string {
+  if (!Number.isFinite(x)) return nonFinite(x);
+  const sign = negative(x) ? "-" : "";
+  if (x === 0) return `${sign}0`;
+  const p = Math.max(1, precision);
+  const value = exact(Math.abs(x));
+  // The exponent is the one after rounding to p digits, so 999999.5 is 1e+06. log10 is
+  // only the first guess; the exact digits decide.
+  let exp = Math.floor(Math.log10(Math.abs(x)));
+  let q = scaledRound(value, p - 1 - exp);
+  const low = 10n ** BigInt(p - 1);
+  const high = 10n ** BigInt(p);
+  while (q >= high || q < low) {
+    exp += q >= high ? 1 : -1;
+    q = scaledRound(value, p - 1 - exp);
+  }
+  if (exp < -4 || exp >= p) {
+    const digits = q.toString();
+    const mantissa = trimmed(p > 1 ? `${digits[0]}.${digits.slice(1)}` : digits);
+    const e = `${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
+    return `${sign}${mantissa}e${e}`;
+  }
+  return `${sign}${trimmed(pointed(q, p - 1 - exp))}`;
+}
+
+/** `num / den * 2^exp2`, correctly rounded to a double; `den` is positive. */
+function toDouble(num: bigint, den: bigint, exp2: number): number {
+  if (num === 0n) return 0;
+  const neg = num < 0n;
+  const abs = neg ? -num : num;
+  // Enough quotient bits that the one sticky bit sits below where Number() rounds.
+  const shift = Math.max(0, 66 - (abs.toString(2).length - den.toString(2).length));
+  const scaled = abs << BigInt(shift);
+  let q = scaled / den;
+  if (scaled % den !== 0n) q |= 1n;
+  let v = Number(q);
+  let k = exp2 - shift;
+  for (; k > 1000; k -= 1000) v *= 2 ** 1000;
+  for (; k < -1000; k += 1000) v *= 2 ** -1000;
+  v *= 2 ** k;
+  return neg ? -v : v;
+}
+
+/** Python `statistics.mean`: the exact sum, divided once, rounded once. */
+export function mean(xs: number[]): number {
+  if (xs.length === 0) throw new Error("mean requires at least one data point");
+  if (!xs.every(Number.isFinite)) return xs.reduce((a, b) => a + b, 0) / xs.length;
+  const parts = xs.map((x) => ({ neg: x < 0, ...exact(Math.abs(x)) }));
+  const base = Math.min(...parts.map((p) => p.e));
+  const sum = parts.reduce((acc, p) => {
+    const term = p.m << BigInt(p.e - base);
+    return p.neg ? acc - term : acc + term;
+  }, 0n);
+  return toDouble(sum, BigInt(xs.length), base);
+}
+
+/** Python `statistics.median`: the middle value, or the mean of the two middle values. */
+export function median(xs: number[]): number {
+  if (xs.length === 0) throw new Error("no median for empty data");
+  const sorted = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  // Python computes the even case as (a + b) / 2 in float arithmetic, not the exact mean.
+  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
