@@ -37,9 +37,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { type ArgSpec, type ArgValue, parseArgs } from "../lib/args.mts";
+import { type ArgSpec, type ArgValue, allow, list, parseArgs, text } from "../lib/args.mts";
 import { UsageError, answer, say, warn } from "../lib/cli.mts";
 import { fixed, general, mean, median, repr, roundHalfEven, sum } from "../lib/format.mts";
+import { toJson } from "../lib/json.mts";
 import { stateDir } from "../lib/paths.mts";
 import { float } from "../lib/text.mts";
 
@@ -387,42 +388,7 @@ export function barBlocks(res: Tally, by: string | undefined, label: string | nu
   return blocks;
 }
 
-/**
- * JSON as `JSON.stringify(x, null, 1)` spells it, with a Map written as an object in its
- * own order: a plain object would move a group named `1` ahead of one named `a`.
- */
-export function toJson(v: unknown, depth = 0): string {
-  const pad = (d: number): string => `\n${" ".repeat(d)}`;
-  if (Array.isArray(v)) {
-    if (v.length === 0) return "[]";
-    return `[${v.map((x) => pad(depth + 1) + toJson(x, depth + 1)).join(",")}${pad(depth)}]`;
-  }
-  const entries =
-    v instanceof Map ? [...v] : v !== null && typeof v === "object" ? Object.entries(v) : null;
-  if (entries === null) return JSON.stringify(v) ?? "null";
-  if (entries.length === 0) return "{}";
-  const body = entries.map(
-    ([k, x]) => `${pad(depth + 1)}${JSON.stringify(String(k))}: ${toJson(x, depth + 1)}`,
-  );
-  return `{${body.join(",")}${pad(depth)}}`;
-}
-
 type Opts = Record<string, ArgValue>;
-
-const text = (opts: Opts, key: string): string | undefined => {
-  const v = opts[key];
-  return typeof v === "string" ? v : undefined;
-};
-const list = (opts: Opts, key: string): string[] => {
-  const v = opts[key];
-  return Array.isArray(v) ? v : [];
-};
-
-/** Refuses a flag the action does not read, rather than ignoring it. */
-function allow(opts: Opts, allowed: string[], usage: string): void {
-  const extra = Object.keys(opts).find((k) => !allowed.includes(k));
-  if (extra !== undefined) throw new UsageError(`--${extra} does not apply here: ${usage}`);
-}
 
 const logDir = (env: NodeJS.ProcessEnv): string => join(stateDir(env), "log");
 

@@ -29,6 +29,7 @@ const flagsOf = (spec: ArgSpec): string[] => [
   ...(spec.bool ?? []),
   ...(spec.value ?? []),
   ...(spec.list ?? []),
+  ...(spec.multi ?? []),
   ...(spec.optional ?? []),
 ];
 const specs = new Map(VERBS.map((v) => [v.name, new Set(flagsOf(v.spec))]));

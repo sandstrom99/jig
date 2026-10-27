@@ -6,6 +6,10 @@
 # dependencies, and a push should not be refused for a clone that was never set up.
 set -euo pipefail
 
+# git exports these to hooks, and the tests run git in repositories of their own: left
+# set, every such git would act on the repository being pushed instead.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+
 cd "$(git rev-parse --show-toplevel)"
 
 if [ ! -d node_modules ]; then
