@@ -50,8 +50,9 @@ after(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
 });
 
+// Resolved, since a spawned process reports its cwd resolved and macOS's tmpdir is a symlink.
 const fresh = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "jig-eval-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "jig-eval-")));
   made.push(dir);
   return dir;
 };
@@ -61,7 +62,7 @@ const fresh = (): string => {
 // being pushed, so the suite stops here, before any fixture exists, unless git sees a fresh
 // directory as no repository and the fixture it makes there as its own.
 before(() => {
-  const dir = realpathSync(fresh());
+  const dir = fresh();
   const outside = runSync("git", ["-C", dir, "rev-parse", "--absolute-git-dir"]);
   assert.notEqual(
     outside.status,
