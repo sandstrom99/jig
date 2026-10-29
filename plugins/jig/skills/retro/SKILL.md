@@ -19,7 +19,7 @@ one thing that works, and what changed in it last.>
 <one code block of text bars: the split that carries the top finding>
 
 *Where to zone in*
-1. *<number>* <what the record shows, one clause> → <the edit, one line>
+1. *<number>* <what the record shows, one clause> → <the edit: what gets better, in plain words>
 2. *<number>* …
 3. *<number>* …
 
@@ -30,6 +30,10 @@ _What the record can't show: <the column or marker to add, one line>._
 Three points, never more; a fourth goes nowhere. Each point is a number, a
 place in the subject's text or flow, and one edit. The edit is a trim as often
 as an addition: a section the data never exercises is a cost every run pays.
+The edit names what will be better for the person, in plain words and under
+fifteen: "the brief flags issues ready to close", not "add a landed mark to
+lin brief and a Start rule". Which file, flag or line carries it is the pull
+request's to say, under §7, once the person has picked.
 Mark estimates with `~`. The report is terminal text and goes nowhere else
 unless the person asks. Write in the language of the request.
 
@@ -147,8 +151,8 @@ A number that did not move is a finding too.
 Rank by the largest share of minutes, tokens or partials that one edit can
 move, and carry the number that shows it. One point per cause, not per
 symptom: three findings that all come from a coder rewriting its brief are one
-point. A point that cannot name its edit in one line is not ready; measure
-more or drop it.
+point. A point that cannot say in one plain line what gets better is not
+ready; measure more or drop it.
 
 Do nothing with the rest. They stay in this session, where the person can ask.
 
@@ -194,8 +198,10 @@ anything still running.
 
 ## 7. After the report
 
-The report proposes; the person picks. An edit they pick is made where the
-subject lives, the way that repository's rules say work lands. Its pull
+The report proposes; the person picks. When the reply asks which edit to
+make, each choice is the point's own line, unchanged, never a restatement in
+code terms. An edit they pick is made where the subject lives, the way that
+repository's rules say work lands. Its pull
 request body carries a table of finding → edit with the number behind each,
 so the next retro can check it held.
 
