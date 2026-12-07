@@ -66,7 +66,7 @@ function tableRows(text: string, where: string): { verb: string; cell: string }[
   const rows = text.split("\n").filter((l) => l.startsWith("|"));
   assert.ok(rows.length > 2, `${where} has a table with rows`);
   return rows.slice(2).map((row) => {
-    // `\|` is a pipe inside a cell, as in `jig eval <agent> cases \| run`.
+    // `\|` is a pipe inside a cell, as in `jig eval where \| review cases \| run`.
     const cell = row.split(/(?<!\\)\|/)[1]!.trim();
     const m = /^`jig ([a-z][a-z-]*)(?: |`)/.exec(cell);
     assert.ok(m, `${where}: a row opens with a code span \`jig <verb>\`: ${cell}`);

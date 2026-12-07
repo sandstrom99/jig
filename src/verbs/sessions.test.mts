@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { UsageError } from "../lib/cli.mts";
 import { candidates, matchNeedles } from "../lib/transcripts.mts";
-import { type Session, aggregate, lookLines, named, run, tally } from "./sessions.mts";
+import { named } from "../lib/args.mts";
+import { type Session, aggregate, lookLines, run, tally } from "./sessions.mts";
 
 const ORCH = "<command-name>/orchestrate</command-name>";
 const at = (hm: string, day = "2026-10-20"): string => `${day}T${hm}.000Z`;
