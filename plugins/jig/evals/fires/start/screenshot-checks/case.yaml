@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: start-screenshot-checks
+description: "rewritten from a session that called the skill"
+tags: [start]
+execution:
+  prompt: >-
+    I have a couple of throwaway scripts that open the app in a headless browser, take
+    screenshots and diff two captures. I would like those added to the repository as a
+    proper tool.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?start"'

@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: audit-take-a-look
+description: "the description's own phrasing, reworded"
+tags: [audit]
+execution:
+  prompt: >-
+    Can we take a look at the nightly triage routine? I think there might be something
+    easy we could improve in how it is set up.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?audit"'

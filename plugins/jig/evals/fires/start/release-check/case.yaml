@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: start-release-check
+description: "rewritten from a session that called the skill"
+tags: [start]
+execution:
+  prompt: >-
+    While we are at it, I want some basic tooling around release notes. Whenever an
+    agent cuts a release it should make sure the notes exist, or write them. Nothing big
+    yet.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?start"'

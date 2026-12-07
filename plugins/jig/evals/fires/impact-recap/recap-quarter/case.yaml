@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: impact-recap-recap-quarter
+description: "the description's own phrasing, reworded"
+tags: [impact-recap]
+execution:
+  prompt: >-
+    Write a short recap of what the scheduled agents have done in this repository this
+    quarter, for people who do not follow the work.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?impact-recap"'

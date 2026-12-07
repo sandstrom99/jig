@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: audit-run-an-audit
+description: "rewritten from a session that called the skill"
+tags: [audit]
+execution:
+  prompt: >-
+    Can you run an audit of my release-notes tool? It is a script under tools/ and a
+    skill that calls it.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?audit"'

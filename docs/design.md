@@ -37,7 +37,7 @@ jigs.
    records, and the retro skill says which three edits would help most, with the number
    behind each.
 4. **Improve.** The edit is made. A change to an agent is measured with `jig eval`
-   before it lands.
+   before it lands, and a change to a skill's description with the skill's fire cases.
 5. **Ship.** A machine pulls the install, and every session on it has the new tool.
 
 Nothing in the loop is a person typing a number from memory. Every figure a retro shows
@@ -60,7 +60,7 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Harness | Claude Code first. `src/lib/transcripts.mts` is the one module that knows its transcript format; a second harness is a second reader behind the same verbs, never a second set of verbs |
 | Records | Under `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. A run log is a TSV whose header the verb owns: a skill names the columns it fills, the verb writes the row, and a column the log does not know is an error, not a ragged row. Never inside a checkout (§5) |
 | Visuals | One verb, `jig draw <kind>`, is the agent's text UI: bars and trees, then whatever a report turns out to need, a table, a list. A kind is a few dozen lines in that one file, never a verb or a file of its own, available to any tool that benefits and required by none. The `draw` skill says what the verb takes and gives, and stops there. jig ships the ability and the one idea under it, print the data plainly and let something else draw it, since the same lines then feed an agent, a pipe and a picture. Which picture fits a point, how many, and where one goes in a pull request or a reply are a person's taste and live in that person's own rules: `start` asks what a tool shows and has no view on how, and `audit` holds no tool to a way of drawing |
-| Guide | jig is also how a tool starts. The `start` skill turns "we should build a tool for this" into a one-screen plan along the ladder, and the `audit` skill holds an existing tool to the same rules and names three edits. Both are reached by what the person says, never by a slash form: every skill the plugin ships that an agent should take unasked is open to model invocation and carries the person's own phrasings in its description, and whether it fires on them is measured with a plugin eval, the ladder's third rung, before anything is tuned |
+| Guide | jig is also how a tool starts. The `start` skill turns "we should build a tool for this" into a one-screen plan along the ladder, and the `audit` skill holds an existing tool to the same rules and names three edits. Both are reached by what the person says, never by a slash form: every skill the plugin ships that an agent should take unasked is open to model invocation and carries the person's own phrasings in its description. Whether it fires on them is measured, the ladder's third rung, before a description changes and before one is tuned: each skill has saved phrases that should reach it and near-misses that should not, `claude plugin eval` runs them against the checkout's plugin, and `jig fires` counts the result per skill (§3, *Whether a skill fires*) |
 | Foundations | Where a tool lives and what it is built on are its owner's. `start` names the homes by role, a product's repository, a machine's configuration, the person's own toolbox, and takes which repository fills each from the rules the person's sessions load. What the code is written in and which machines it runs on come from the home's own standards, then from those rules, and `start` asks only for what neither says; the answer goes in the plan. The Language row above binds this repository's source and nobody's tool. jig keeps no file of the answers, since the person's rules are already the place every session of theirs reads (§11) |
 | Reports | What a skill hands the person is the result in plain words: the few things worth doing, each with the reason it costs something and the one change. The method's own vocabulary, rule numbers, rungs, a row-by-row table, stays in the session's working notes and goes to the person only when asked. The person decides from the report; they are never asked to read the skill to decode it |
 | Feedback | Feedback on how a jig skill reported, asked or worked is an edit to that skill here, by pull request, the same turn, never a note in one machine's memory: the person works from several machines and a memory steers one, while the plugin steers every session on every machine. From someone who does not maintain jig it is an issue here, saying which skill, what was asked and what the session did, opened on their word. The same holds for a tool a retro or an audit found wanting: the edit lands where the tool lives, the way that repository says work lands. A skill told the same thing twice was not edited the first time |
@@ -93,7 +93,7 @@ lives in a person's own repository, written in whatever they build on (§2,
 |---|---|---|
 | 1 | A skill alone, `plugins/jig/skills/<name>/SKILL.md`, written after the procedure has been done by hand once | a throwaway script would be written a second time |
 | 2 | A verb, `src/verbs/<name>.mts`, with its test beside it, named in the skill | the skill is about to choose a model or spawn an agent |
-| 3 | A measure: an `eval` case set for that agent, points written before the first run | the tool has run by hand often enough that its budget and its failure modes are known |
+| 3 | A measure: an `eval` case set for that agent, or the fire cases of a skill people reach by what they say, points written before the first run | the tool has run by hand often enough that its budget and its failure modes are known |
 | 4 | A routine: the machine's scheduler runs `jig …` with a budget and a timeout; the verb knows neither the schedule nor the machine | a retro asks a question the records cannot answer |
 | 5 | A column in the tool's log, or a log of its own, for that question | the next retro |
 
@@ -142,6 +142,66 @@ and its cases are stable, the same cases ask whether a cheaper model holds:
 `jig eval … score --baseline` prints the paired difference with its interval, and the go
 is an interval that spans zero on accuracy beside one that does not on cost.
 
+### Whether a skill fires
+
+A skill the plugin ships is reached through its description, so its third rung is a
+measure of that: phrases that should reach it and phrases that should not, run before
+the description changes. Each decision below rests on the runs of 2026-12-07 (§12).
+
+- **The runner is Claude Code's own, `claude plugin eval`.** It starts a fresh session
+  for each phrase with the plugin directory it was handed and nothing else of the
+  machine's, no rules, no other plugin and none of the person's own skills, so a result
+  is the description's and repeats on another machine. Since it takes a directory, a
+  checkout's changed description is measured before it merges, where a session would
+  load the install's copy. jig adds no runner of its own (§11).
+- **A case is one phrase and one check on the Skill tool call**, never on what the
+  session wrote: `plugins/jig/evals/fires/<skill>/<case>/case.yaml`, whose grader asks
+  for the call or, with `max: 0`, for its absence. The runner takes cases only from
+  below the plugin directory, so they ship with the plugin, a few hundred bytes a
+  phrase, and a session loads none of them. A phrase that should fire is
+  rewritten from a session that called the skill, with no private name left in it, or
+  reworded from a phrasing the description claims. One that should not is a near-miss,
+  the skill's word with another job or the job of a sibling skill, since a phrase about
+  something else entirely tests nothing.
+- **One turn.** A session reaches for a skill on its first move or not at all: all 65
+  skill calls in the 110 pilot runs that were allowed three turns came first, on three
+  models. So a case stops after one turn, at about six tenths of the cost of three.
+- **Three runs a phrase, and the phrase is the unit.** On Sonnet 49 of 50 phrases gave
+  the same answer in all three runs and on Haiku 47, so another run of a phrase adds
+  little and another phrase adds a lot. A skill has six phrases that should fire and
+  four that should not, which makes one phrase 17 points of its rate, so a rate alone
+  is coarse and the reading is the comparison. `jig fires --baseline` pairs two
+  results by phrase and prints the mean difference with its 95% bootstrap interval, as
+  `jig eval … score --baseline` does, and a drop is an interval wholly below zero. The
+  same skills measured twice on Haiku gave 54 and then 55 of 90, with no skill's
+  interval off zero. One description with its sentence of phrasings cut, half its
+  words, fell from 18 of 18 to 10 of 18 on Sonnet, -0.44 [-0.83,-0.11].
+- **The model is a flag of the runner, recorded in the row, and two results are
+  compared on one model.** On the same phrases reach rose with the model: 54 of 90 on
+  Haiku, 83 of 90 on Sonnet, 30 of 30 on Fable at one run a phrase, and no near-miss
+  fired on any of them. A description is proved on the smallest model a person's own
+  sessions run on, since a drop shows there and not above: the cut that took 8 of 18
+  from Sonnet and 10 of 18 from Haiku left Fable at 6 of 6. This repository proves on
+  Sonnet, about three cents a run and four dollars for all fifty phrases; Haiku is a
+  first look for a quarter of a dollar.
+- **The count is a verb of its own, `jig fires`.** It is not a kind of `jig eval`, which
+  takes a repository and gold from merged changes; this reads a result another tool
+  wrote. And its table is not left to `jig log`. A trial is read before it is a record,
+  and a log only grows, so reading one there would keep every abandoned edit in what a
+  retro reads. A log gives one ratio over the rows it matched and none per group. And
+  the phrases that went the other way are per phrase, where the rows are per skill.
+- **What it cannot see.** The runner loads jig's plugin beside the harness's own skills
+  and nothing of the person's, so a rate is how well a description is reached for on
+  its own. It does not show a jig skill losing a phrase to a person's other skills, or
+  to a rule of theirs that says how such a request is handled. A run also starts in an
+  empty directory, so a phrase that leans on what the person has open finds nothing
+  there: the two `start` phrases rewritten from real sessions never fired on Sonnet,
+  and both fired on Fable in their one run. And whether a skill, once reached, does
+  good work is another measure.
+
+A phrase that fails stays. A description is changed for a reason and then measured; it
+is never tuned until every phrase passes, which would fit it to fifty sentences.
+
 ---
 
 ## 4. The verbs
@@ -167,10 +227,12 @@ the header is complete, and `--json` the line under the table states once.
 | `jig draw tree [--diff]` | a call, file or component tree from indented lines on stdin, two spaces a level and the comments in one column; `--diff` keeps a diff marker in the first column | stdin | nothing |
 | `jig eval <agent> cases \| run \| score \| clean` | measure an agent file against gold from a repository's merged changes, variant against variant | a repository, `claude -p` | the eval's state directory |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA]` | lines of code in a tracked tree, by area and by language, as the panels `jig draw bars` draws: generated code left out, vendored code counted apart, tests counted in each area, `--files` for the lines per file of one area; the size signal of §3, for the audit's reading of a tool's shape. Areas come from a map on the machine, `~/.config/jig/loc/<repo>.json`, never from the repository | a repository, `cloc` | nothing |
+| `jig fires <result> [--baseline RESULT] [--rows]` | how often each skill fired when it should and when it should not, counted per skill from a plugin's fire cases (§3); `--baseline` for the paired difference against another result with its interval, `--rows` for the rows of the `fires` log | a result of `claude plugin eval` | nothing |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
 renders what it is handed and is not a read verb, so it has none. `eval` and `loc` are
-round two and the rest is round one; `doctor` with the lib was the first commit.
+round two and the rest is round one; `doctor` with the lib was the first commit. `fires`
+came with the first measure of the plugin's own skills.
 
 ### What is not a verb
 
@@ -193,6 +255,7 @@ temporary directory. Nothing lands in a checkout.
 ```
 ~/.local/state/jig/
 ├── log/<name>.tsv        one run log per tool, header first, tab-separated, UTF-8
+├── fires/<name>/         one result of `claude plugin eval` on a plugin's fire cases, put there by the runner's own `--output-dir`
 └── eval/<repo>/          cases, checkouts, runs and plants of one repository's evals (moved here once from the state directory of the scripts `eval` ports, with the old root rewritten to the new in the recorded runs, since drift and some pointers were recorded as absolute paths)
 ```
 
@@ -210,6 +273,15 @@ append by instruction. Its columns, in order: `date`, `repo`, `task`, `explorers
 `missed`, `gaps`, `quality`, `accepted`, `fixed`, `reverted`, `chunks`. The file being
 imported holds rows under four header generations of 8, 13, 17 and 18 columns; `import`
 pads each to the current header, since every generation added columns at the end.
+
+The `fires` log holds one row per skill for each measured result, printed by
+`jig fires <result> --rows` and brought in with `import`, so no count in it is typed. Its
+columns, in order: `date`, `name`, `plugin`, `version`, `model`, `claude`, `skill`,
+`phrases`, `should`, `fired`, `should_not`, `misfired`, `ungraded`, `cost`. `fired` is
+out of `should` and `misfired` out of `should_not`, both counted in runs; `name` is what
+the result was called, usually the commit measured, and `claude` the harness version,
+since a new one can list skills differently. The result documents under `fires/` are the
+evidence behind a row and can be read again at any time; the row is the record.
 
 A verb records nothing about itself in round one. The first retro on jig's own verbs is
 what says which column that would need.
@@ -231,12 +303,14 @@ src/
     format.mts               numbers printed as Python prints them, so a port diffs clean against the script it replaces
     text.mts                 text split, stripped and read as Python does it: splitLines, words, strip, int, float
     transcripts.mts          Claude Code's transcripts: where they are, how a record is read; the one module that knows
+    stats.mts                the paired difference's bootstrap interval, which `eval` and `fires` both print
   verbs/
     index.mts                VERBS, the registry main.mts dispatches on, and header(name)
     <name>.mts               one verb; <name>.test.mts beside it
   contract.test.mts          the verb contract of §4, held
   smoke.test.mts             the real jig under the real node: --help, and every verb's --help
 plugins/jig/                 the Claude Code plugin: .claude-plugin/plugin.json and skills/; no agents and no hooks, on purpose
+  evals/fires/<skill>/       the fire cases of each skill, one directory per phrase, for `claude plugin eval`
 .claude-plugin/marketplace.json   the repository root is the marketplace the plugin installs from
 docs/design.md               this file
 AGENTS.md                    how to work here; CLAUDE.md adds what is Claude Code's own
@@ -387,6 +461,11 @@ The rules the code under `src/` follows. Each has a file that shows it.
   verbs and skills. A person's tool lives in their product, their machine's
   configuration or a toolbox of their own, and jig gives it the record, the measure and
   the method.
+- **A runner of jig's own for skills.** `claude plugin eval` already starts the isolated
+  session, grades on the tool call and prices the run, and it is the harness's own, so
+  it follows the harness when the way skills are listed changes. jig reads its result
+  and adds the one thing it lacks, a rate per skill. A second runner would be a second
+  thing to keep true.
 - **A monorepo, a web page, a backend.** None has a reason yet. Each is a decision for
   the day one does.
 
@@ -412,6 +491,13 @@ the three is needed to use jig.
   the tooling directory of a product the author works on, which is private.
 - The ladder of §3 is what a bundle of knowledge for that product's agents did between
   2026-10-05 and 2026-10-24, read back from the product's git history on 2026-10-27.
+- The fire cases of §3 take their shape from Claude Code's plugin evals, as its
+  documentation stood on 2026-12-07, and from the trigger queries of its `skill-creator`
+  skill: phrases that should and should not reach a skill, the near-miss as the
+  negative worth having, three runs a phrase, the model the session runs on. The
+  numbers under *Whether a skill fires* are this repository's own runs of that day at
+  commit `8664d54`, kept as results and as rows of the `fires` log on the machine that
+  ran them.
 - The size signal of §3 is the `loc` skill of the machine-configuration repository,
   whose script `jig loc` ported on 2026-10-27 with its JSON held equal to the script's;
   the skill names the verb since. The signals and the agent questions were set down the

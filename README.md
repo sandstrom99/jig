@@ -53,7 +53,8 @@ that make and keep them:
 - **Measure.** The sessions a tool ran in, read from the harness's own transcripts:
   minutes by phase, errors, redos, tokens by agent kind, cost.
 - **Improve.** An agent file is measured against gold from real merged changes before a
-  change to it lands.
+  change to it lands, and a skill's description against saved phrases that should reach
+  it and near-misses that should not.
 - **Ship.** Every machine gets every tool from one clone, and every session on it gets
   the skills from one plugin.
 
@@ -73,9 +74,12 @@ file, with its reason.
 | `jig draw bars [--width N] [--per UNITS] \| tree [--diff]` | the agent's text UI: text bars from panels on stdin, the scale on stderr; a call, file or component tree from indented lines, comments aligned, `--diff` for a `diff` block |
 | `jig eval <agent> cases \| run \| score \| clean --repo DIR [--baseline V] [--name N] [--premise] [--drift N] [--with-agent FILE] [--only IDS] [--fresh] [--jobs N]` | measure an agent file against gold from a repository's merged changes, variant against variant; explorer and reviewer are the two agent kinds |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA] [--json]` | lines of code in a tracked tree by area and by language, as the panels `jig draw bars` draws; generated code left out, vendored code counted apart, tests counted in each area; `--files` for one area's files, the size signal of the ladder |
+| `jig fires <result> [--baseline RESULT] [--name N] [--rows] [--json]` | how often each skill fired when it should and when it should not, counted from the result `claude plugin eval` wrote about a plugin's fire cases; `--baseline` for the paired difference per skill with its interval, `--rows` for the rows of a run log |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
-renders what it is handed and is not a read verb. The agent eval is `jig eval`.
+renders what it is handed and is not a read verb. The agent eval is `jig eval`; whether
+a skill is reached by what people say is `claude plugin eval` on the plugin's fire cases,
+read with `jig fires`.
 
 ## Read further
 

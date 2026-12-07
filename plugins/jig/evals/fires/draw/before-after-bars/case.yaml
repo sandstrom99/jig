@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: draw-before-after-bars
+description: "the description's own phrasing, reworded"
+tags: [draw]
+execution:
+  prompt: >-
+    Put the before and after next to each other as bars I can paste into a pull request:
+    12 merges a month before, about 45 now.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?draw"'

@@ -81,6 +81,7 @@ import { type JsonOpts, toJson } from "../lib/json.mts";
 import { stateDir } from "../lib/paths.mts";
 import { commonDir, repoName } from "../lib/repo.mts";
 import { pool, run as runAsync, runSync } from "../lib/proc.mts";
+import { boot } from "../lib/stats.mts";
 import { int, splitLines, strip, words } from "../lib/text.mts";
 
 export const name = "eval";
@@ -683,34 +684,6 @@ export function scoreWhere(text: string, c: Case, wt: string): Omit<WhereScore, 
     ptrs: lined.length,
     words: words(text).length,
   };
-}
-
-/** Mulberry32: a small seeded generator, so an interval is the same on every run. */
-function seeded(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * The mean of `deltas` and its 95% bootstrap interval from 5000 resamples. The scripts drew
- * with Python's seeded Mersenne Twister, whose exact draws are not reproduced here: the
- * mean is the same, the interval's ends are a resample of their own.
- */
-export function boot(deltas: number[]): [number, number, number] {
-  const rand = seeded(1);
-  const n = deltas.length;
-  const means: number[] = [];
-  for (let i = 0; i < 5000; i++) {
-    const draw = deltas.map(() => deltas[Math.floor(rand() * n)]!);
-    means.push(sum(draw) / n);
-  }
-  means.sort((x, y) => x - y);
-  return [sum(deltas) / n, means[125]!, means[4875]!];
 }
 
 /** Python's `f"{x:+.2f}"`. */
