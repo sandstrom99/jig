@@ -56,7 +56,7 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Dependencies | None at run time. A clone with Node on the machine is a working install. The dev dependencies are the gate and nothing else, pinned exactly |
 | Surface | One command, `jig <verb>`, in the shape of the CLI §12 names. A verb is one file under `src/verbs/`, its leading comment is its `--help`, every read verb takes `--json`, the answer goes to stdout and everything else to stderr, exit 0, 1 for a failure, 2 for wrong arguments |
 | Package | One package, not a workspace. A workspace earns its place when one package imports what another generates, a CLI its backend's API; nothing here has a second package |
-| Shipping | A clone at `~/.local/share/jig`, kept at `main` and never worked in, is the install. `bin/jig` is linked into `~/.local/bin`. The plugin ships from `plugins/jig/` and the repository root is its marketplace. A machine gets every tool with the clone, the link and two plugin commands, by hand or from whatever sets that machine up (§7) |
+| Shipping | A clone at `~/.local/share/jig`, kept at `main` and never worked in, is the install. `bin/jig` is linked into `~/.local/bin`. The plugin ships from `plugins/jig/` and the repository root is its marketplace. A machine gets every tool with the clone and `jig doctor --fix`, which runs the link and the two plugin commands; they can also be typed by hand, or run by whatever sets that machine up (§7) |
 | Harness | Claude Code first. `src/lib/transcripts.mts` is the one module that knows its transcript format; a second harness is a second reader behind the same verbs, never a second set of verbs |
 | Records | Under `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. A run log is a TSV whose header the verb owns: a skill names the columns it fills, the verb writes the row, and a column the log does not know is an error, not a ragged row. Never inside a checkout (§5) |
 | Visuals | One verb, `jig draw <kind>`, is the agent's text UI: bars and trees, then whatever a report turns out to need, a table, a list. A kind is a few dozen lines in that one file, never a verb or a file of its own, available to any tool that benefits and required by none. The `draw` skill says what the verb takes and gives, and stops there. jig ships the ability and the one idea under it, print the data plainly and let something else draw it, since the same lines then feed an agent, a pipe and a picture. Which picture fits a point, how many, and where one goes in a pull request or a reply are a person's taste and live in that person's own rules: `start` asks what a tool shows and has no view on how, and `audit` holds no tool to a way of drawing |
@@ -69,7 +69,7 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
 | Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. No other project of the author's by name either: a neighbour is named by what it is, a product, a machine's configuration, a tracker, so the text reads the same for someone who has none of them, and the one place a source is cited by name is §12, where a reader can open it. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
 | Tracker | None named here. A machine that tracks jig's own work does so through its own rules |
-| Versions | `0.1.0` everywhere, no releases, no tags, no migrations yet. `git pull --ff-only` in the install is the update, and a breaking change says so in its pull request. Bumping the version on every skill change would make `claude plugin update` copy the plugin again, and is not taken while there are no releases: the reinstall after a pull is the plugin's update (§7) |
+| Versions | `0.1.0` everywhere, no releases, no tags, no migrations yet. `git pull --ff-only` in the install is the update, of the verbs and of the skills, and a breaking change says so in its pull request. The plugin's version plays no part in it: Claude Code reads the plugin from the install's folder, so nothing is bumped and nothing is reinstalled for a changed skill to reach a session (§7) |
 
 ---
 
@@ -214,7 +214,7 @@ the header is complete, and `--json` the line under the table states once.
 
 | Verb | What | Reads | Writes |
 |---|---|---|---|
-| `jig doctor` | is this install healthy: Node, the install clone, the bin link, PATH, the state directory, the plugin | the machine | nothing |
+| `jig doctor [--fix]` | is this install healthy: Node, the install clone and whether it is behind its origin's `main`, the bin link, PATH, the state directory, the plugin and whether Claude Code reads it from the install; `--fix` runs the command each failing row names, top row first, which is the setup of a new machine and the update of an old one (§7) | the machine, and origin through `git ls-remote` | nothing; with `--fix`, the bin link, the pull and the plugin's registration |
 | `jig log <name> append k=v …` | one run's row, under the log's own header | the log's header | one row |
 | `jig log <name> [--by] [--where] [--ratio] [--split] [--show]` | tally a run log: counts, means, medians, a split by date, a ratio of two columns | the log | nothing |
 | `jig log <name> schema [--columns]` | the log's columns; with `--columns`, declare or extend them, append-only | the log | the header |
@@ -243,6 +243,9 @@ came with the first measure of the plugin's own skills.
   generations with no marker that way.
 - **Anything about one repository.** A verb takes the repository as `--repo` or works in
   the current directory, and nothing in `src/` names one.
+- **Setting a machine up, or updating it.** `doctor` already names the command for each
+  thing a machine lacks, so running them is a flag on it, `--fix`. A `jig setup` would
+  hold the same list a second time, and the two would drift.
 
 ---
 
@@ -327,13 +330,14 @@ and its own configuration is where it says which.
 
 | Question | Answer |
 |---|---|
-| Install | `git clone https://github.com/sandstrom99/jig ~/.local/share/jig && ln -s ~/.local/share/jig/bin/jig ~/.local/bin/jig`. Node 24 on PATH is the one requirement; `jig doctor` says whether the rest holds |
-| Update | `git -C ~/.local/share/jig pull --ff-only`. Nothing to install after it |
-| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. Claude Code copies a directory plugin into its own cache, `~/.claude/plugins/cache/jig/jig/<version>/`, keyed by the version in `plugin.json`, so a pull in the install updates the verbs at once and the skills not at all while the version stays the same: `claude plugin update jig@jig` answers "already at the latest version" and keeps the old copy, and only a reinstall copies again, `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig` |
-| From a machine's own setup | Whatever sets a machine up, a dotfiles repository, a bootstrap script, a configuration tool, can run the clone, the link and the two plugin commands, and can redo the reinstall when the plugin's copy differs from the install. It needs the path and the plugin's name, and nothing else about jig. jig ships no such tool: every step in this table is the one typed by hand |
+| Install | `git clone https://github.com/sandstrom99/jig ~/.local/share/jig`, then `~/.local/share/jig/bin/jig doctor --fix`: it makes `~/.local/bin` when the account has none, links `bin/jig` into it and gives Claude Code the plugin, saying each command before it runs. Node 24 on PATH is the one requirement. Putting `~/.local/bin` on PATH is the shell's config and stays the person's: the `path` row prints the line and `--fix` never runs it |
+| Update | `git -C ~/.local/share/jig pull --ff-only`, or `jig doctor --fix`, which runs that pull when the install is behind. Nothing to install after it: the verbs change at once, and the skills at a session's next start or its `/reload-plugins` |
+| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. Claude Code reads a plugin whose marketplace is a folder from that folder. It also copies it into its cache, `~/.claude/plugins/cache/jig/jig/<version>/`, and no session loads the copy: `claude plugin list --json` names the folder as `readFromFolder`, `claude plugin update jig@jig` answers that the plugin "is read from its folder" with nothing to update, and a skill changed in the folder is the one that loads while one changed in the copy is not. So a pull in the install is the whole update, and neither a version bump nor a reinstall follows it (§12 has what this was read from). A marketplace added from a git URL is a real copy that a pull does not reach, which is why the install is the one to add; adding the install again points a marketplace added from anywhere else back at it |
+| When it has fallen behind | `jig doctor` says so. Its `origin` row asks origin for its `main` with `git ls-remote`, which reads and writes nothing, and names the pull when the install is behind; it waits five seconds, and skips the row when origin cannot be asked. Its `plugin` row warns when the plugin is read from anywhere but the install, where the skills and the `jig` they call would come apart. Nothing runs `doctor` on a schedule: it speaks when a person or a session runs it |
+| From a machine's own setup | Whatever sets a machine up, a dotfiles repository, a bootstrap script, a configuration tool, can run the clone and `jig doctor --fix`, or the link and the two plugin commands itself. It needs the path and the plugin's name, and nothing else about jig. `--fix` runs nothing but commands a `doctor` row prints, so every step is still one that can be typed by hand |
 | Where work happens | Never in the install. A development clone anywhere else, and worktrees beside it. `bin/jig` in a development clone runs that clone's `src/`, so `export PATH="$PWD/bin:$PATH"` puts the checkout's `jig` first for the length of a shell |
-| After a merge | Pull the install, then refresh the plugin's copy: `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig`. Not `claude plugin update jig@jig`, which does nothing at an unchanged version. Every session on the machine, and every scheduled run, uses `jig` from there; a session already open keeps the skills it loaded until it restarts |
-| Other machines | The same clone and link on each. A machine that only runs scheduled jobs runs them against its own install |
+| After a merge | Pull the install, and nothing more. Every session on the machine, and every scheduled run, uses `jig` from there; a session already open keeps the skills it loaded until it restarts or runs `/reload-plugins` |
+| Other machines | The same clone and `jig doctor --fix` on each. A machine that only runs scheduled jobs runs them against its own install |
 
 ---
 
@@ -498,6 +502,14 @@ the three is needed to use jig.
   numbers under *Whether a skill fires* are this repository's own runs of that day at
   commit `8664d54`, kept as results and as rows of the `fires` log on the machine that
   ran them.
+- That Claude Code reads the plugin from the install's folder (§7) was read on
+  2026-12-07 from Claude Code 2.1.327, in an account made for the purpose: a skill was
+  changed in the folder and then in the cached copy, and `claude plugin details` followed
+  the folder alone. The eight loads of a jig skill in the transcripts of the machine jig
+  was written on, from 2026-10-27 on Claude Code 2.1.308 to 2026-12-07 on 2.1.335, each
+  name the install's folder as the skill's base directory. Until that day §7 said a
+  session loads the cached copy and had a reinstall follow every pull; no session was
+  started on a changed skill to watch it load, and no harness older than 2.1.308 was read.
 - The size signal of §3 is the `loc` skill of the machine-configuration repository,
   whose script `jig loc` ported on 2026-10-27 with its JSON held equal to the script's;
   the skill names the verb since. The signals and the agent questions were set down the

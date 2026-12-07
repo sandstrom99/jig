@@ -1,28 +1,46 @@
 // jig doctor — is this install healthy.
 //
-//   jig doctor [--json]
+//   jig doctor [--fix] [--json]
 //
 // One row per thing a working install needs: pass, warn, fail or skip, each failing row
 // with the command that fixes it. Exit 1 when any row fails, else 0. It reads the machine
 // and writes nothing, so it is safe to run any time, and a session may run it unasked.
 //
+// --fix runs those commands, top row first, and reads the machine again after each, since
+// a row assumes the ones above it; then it prints the rows as they stand. After the clone
+// that is the whole setup of a new machine, and later the update of an old one. It is the
+// one way doctor changes anything, and the person's call, never a session's own. A fix
+// that belongs to the shell, a directory on PATH, is printed and never run.
+//
 // It exists because the install is nothing but a clone and a symlink, and neither says
-// when it is missing or points somewhere else: `doctor` says whether this machine has
-// both, whether the `jig` on PATH is that install, and whether Claude Code has the plugin.
+// when it is missing, points somewhere else or has fallen behind: `doctor` says whether
+// this machine has both, whether the clone is at its origin's main, whether the `jig` on
+// PATH is that install, and whether Claude Code reads the plugin from it.
 
 import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { type ArgSpec, onlyFlags, parseArgs } from "../lib/args.mts";
-import { answer } from "../lib/cli.mts";
+import { answer, say, warn } from "../lib/cli.mts";
 import { ROOT, binLink, installDir, stateDir } from "../lib/paths.mts";
 import { type ProcResult, runSync, which } from "../lib/proc.mts";
 
 export const name = "doctor";
 export const summary = "is this install healthy";
-export const spec: ArgSpec = { bool: ["json"] };
+export const spec: ArgSpec = { bool: ["fix", "json"] };
 
 export type Status = "pass" | "warn" | "fail" | "skip";
-export type Row = { id: string; status: Status; message: string; fix?: string[] };
+
+/**
+ * `fix` is the commands as a person pastes them. `steps` is the same commands as argument
+ * arrays, the ones `--fix` runs; a fix with no steps is the person's alone to make.
+ */
+export type Row = {
+  id: string;
+  status: Status;
+  message: string;
+  fix?: string[];
+  steps?: string[][];
+};
 
 /** Everything doctor asks of the machine, so a test hands in a machine of its own. */
 export type World = {
@@ -35,7 +53,8 @@ export type World = {
   /** Null when `p` does not exist. */
   realpath: (p: string) => string | null;
   which: (cmd: string) => string | null;
-  run: (cmd: string, args: string[]) => ProcResult;
+  /** `status` null when the command could not start or outlived `timeoutMs`. */
+  run: (cmd: string, args: string[], opts?: { timeoutMs?: number }) => ProcResult;
   /** True when `p` exists and this user may write it; never creates it. */
   writable: (p: string) => boolean;
 };
@@ -64,7 +83,10 @@ export function realWorld(): World {
     },
     realpath,
     which: (cmd) => which(cmd),
-    run: (cmd, args) => runSync(cmd, args),
+    // A remote that wants a login makes git ask for one on the terminal, and a session
+    // that runs doctor unasked has nobody at it: git fails instead of waiting.
+    run: (cmd, args, opts) =>
+      runSync(cmd, args, { ...opts, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }),
     writable: (p) => {
       try {
         accessSync(p, constants.W_OK);
@@ -76,7 +98,23 @@ export function realWorld(): World {
   };
 }
 
+const REPO = "https://github.com/sandstrom99/jig";
 const PLUGIN = "jig@jig";
+
+/** How long doctor waits on origin before it says it could not ask. */
+const ASK_MS = 5000;
+
+const lastLine = (text: string): string => text.trim().split("\n").at(-1) ?? "";
+
+/** A step as a person pastes it: an argument a shell would split or expand goes in quotes. */
+const shown = (step: string[]): string =>
+  step.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`)).join(" ");
+
+/** A fix `--fix` runs: each step once as its line and once as its argument array. */
+const fixBy = (...steps: string[][]): { fix: string[]; steps: string[][] } => ({
+  fix: steps.map(shown),
+  steps,
+});
 
 /** The rows, in the order a broken install is repaired: each assumes the ones above it. */
 export function diagnose(w: World): Row[] {
@@ -88,6 +126,7 @@ export function diagnose(w: World): Row[] {
   return [
     nodeRow(w),
     installRow(w, inst),
+    originRow(w, inst),
     linkRow(w, link, want, wantReal),
     pathRow(w, link, wantReal),
     stateRow(w),
@@ -107,7 +146,7 @@ function installRow(w: World, inst: string): Row {
       id: "install",
       status: "fail",
       message: `no install at ${inst}`,
-      fix: ["git clone https://github.com/sandstrom99/jig " + inst],
+      ...fixBy(["git", "clone", REPO, inst]),
     };
   if (w.realpath(w.root) === w.realpath(inst))
     return { id: "install", status: "pass", message: `install at ${inst}` };
@@ -119,6 +158,52 @@ function installRow(w: World, inst: string): Row {
   };
 }
 
+// Warn, never fail: an install that is behind still works, it only lacks what came after.
+function originRow(w: World, inst: string): Row {
+  const id = "origin";
+  if (!w.exists(join(inst, ".git")))
+    return { id, status: "skip", message: "no install to compare with its origin" };
+  const git = (args: string[], opts?: { timeoutMs?: number }): ProcResult =>
+    w.run("git", ["-C", inst, ...args], opts);
+  const head = git(["log", "-1", "--format=%H %cs"]);
+  const [mine = "", date = ""] = head.stdout.trim().split(" ");
+  if (head.status !== 0 || mine === "")
+    return {
+      id,
+      status: "warn",
+      message: `git could not read the install: ${lastLine(head.stderr)}`,
+    };
+  const at = `${mine.slice(0, 7)} of ${date}`;
+  const branch = git(["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim();
+  if (branch !== "main")
+    return {
+      id,
+      status: "warn",
+      message: `the install is on ${branch || "no branch"}, not main`,
+      ...fixBy(["git", "-C", inst, "checkout", "main"]),
+    };
+  // ls-remote asks origin and writes nothing, where a fetch would move the install's refs.
+  const asked = git(["ls-remote", "origin", "refs/heads/main"], { timeoutMs: ASK_MS });
+  const theirs = /^[0-9a-f]{40,}/.exec(asked.stdout)?.[0];
+  if (asked.status !== 0 || theirs === undefined)
+    return {
+      id,
+      status: "skip",
+      message: `could not ask origin: ${lastLine(asked.stderr) || "it has no main"}`,
+    };
+  if (theirs === mine)
+    return { id, status: "pass", message: `the install is at origin's main, ${at}` };
+  // A commit of origin's that is already here, under HEAD, is an install with work of its own.
+  if (git(["merge-base", "--is-ancestor", theirs, "HEAD"]).status === 0)
+    return { id, status: "warn", message: `the install has commits origin's main lacks, ${at}` };
+  return {
+    id,
+    status: "warn",
+    message: `the install is behind origin's main, at ${at}`,
+    ...fixBy(["git", "-C", inst, "pull", "--ff-only"]),
+  };
+}
+
 function linkRow(w: World, link: string, want: string, wantReal: string): Row {
   const target = w.linkTarget(link);
   if (target === wantReal) return { id: "link", status: "pass", message: `${link} -> ${want}` };
@@ -126,18 +211,28 @@ function linkRow(w: World, link: string, want: string, wantReal: string): Row {
     return { id: "link", status: "warn", message: `${link} -> ${target}, not the install` };
   if (w.exists(link))
     return { id: "link", status: "warn", message: `${link} is a file, not a link` };
-  return { id: "link", status: "fail", message: `no ${link}`, fix: ["ln -s " + want + " " + link] };
+  // A new account has no ~/.local/bin, and ln does not make it.
+  const dir = dirname(link);
+  const steps = [...(w.exists(dir) ? [] : [["mkdir", "-p", dir]]), ["ln", "-s", want, link]];
+  return { id: "link", status: "fail", message: `no ${link}`, ...fixBy(...steps) };
 }
 
 function pathRow(w: World, link: string, wantReal: string): Row {
   const found = w.which("jig");
-  // Putting a directory on PATH is the shell's own config, which this machine owns.
-  if (found === null)
+  // Putting a directory on PATH is the shell's own config, which this machine owns: the
+  // line is printed for the person to place, and has no step for --fix to run.
+  if (found === null) {
+    const home = w.env.HOME || "";
+    const dir = dirname(link);
+    const spelled =
+      home !== "" && dir.startsWith(`${home}/`) ? `$HOME${dir.slice(home.length)}` : dir;
     return {
       id: "path",
       status: "fail",
-      message: `jig is not on PATH; put ${dirname(link)} on it`,
+      message: "jig is not on PATH; this line in your shell's startup file puts it there",
+      fix: [`export PATH="${spelled}:$PATH"`],
     };
+  }
   if ((w.realpath(found) ?? found) === wantReal)
     return { id: "path", status: "pass", message: "jig on PATH is the install" };
   return { id: "path", status: "warn", message: `jig on PATH is ${found}` };
@@ -155,17 +250,26 @@ function stateRow(w: World): Row {
 }
 
 /** What `claude plugin list --json` prints per installed plugin, the fields read here. */
-type PluginEntry = { id?: unknown; scope?: unknown; enabled?: unknown; projectEnabled?: unknown };
+type PluginEntry = {
+  id?: unknown;
+  scope?: unknown;
+  enabled?: unknown;
+  projectEnabled?: unknown;
+  installPath?: unknown;
+  readFromFolder?: unknown;
+};
 
 // Warn, never fail: the command works without the plugin; only the skills are missing.
 function pluginRow(w: World, inst: string): Row {
   if (w.which("claude") === null)
     return { id: "plugin", status: "skip", message: "claude is not on PATH" };
   const r = w.run("claude", ["plugin", "list", "--json"]);
-  if (r.status !== 0) {
-    const last = r.stderr.trim().split("\n").at(-1) ?? "";
-    return { id: "plugin", status: "warn", message: `claude plugin list failed: ${last}` };
-  }
+  if (r.status !== 0)
+    return {
+      id: "plugin",
+      status: "warn",
+      message: `claude plugin list failed: ${lastLine(r.stderr)}`,
+    };
   let entries: PluginEntry[];
   try {
     const parsed: unknown = JSON.parse(r.stdout);
@@ -177,29 +281,61 @@ function pluginRow(w: World, inst: string): Row {
   // and the row names which, since a local scope holds for one project only.
   const ours = entries.filter((e) => e?.id === PLUGIN);
   const enabled = ours.filter((e) => e.enabled === true || e.projectEnabled === true);
-  if (enabled.length > 0) {
-    const scopes = [
-      ...new Set(enabled.map((e) => (typeof e.scope === "string" ? e.scope : "unknown"))),
-    ];
-    return {
-      id: "plugin",
-      status: "pass",
-      message: `plugin ${PLUGIN} enabled (${scopes.join(", ")})`,
-    };
-  }
+  if (enabled.length > 0) return sourceRow(w, inst, enabled);
   if (ours.length > 0)
     return {
       id: "plugin",
       status: "warn",
       message: `plugin ${PLUGIN} is disabled`,
-      fix: [`claude plugin enable ${PLUGIN}`],
+      ...fixBy(["claude", "plugin", "enable", PLUGIN]),
     };
   return {
     id: "plugin",
     status: "warn",
     message: `plugin ${PLUGIN} is not installed`,
-    fix: ["claude plugin marketplace add " + inst, `claude plugin install ${PLUGIN}`],
+    ...fixBy(
+      ["claude", "plugin", "marketplace", "add", inst],
+      ["claude", "plugin", "install", PLUGIN],
+    ),
   };
+}
+
+/**
+ * Where sessions get the skills of an enabled plugin. Claude Code reads a plugin whose
+ * marketplace is a folder from that folder, and its listing names it; one it names no
+ * folder for is loaded from the copy it made. Read from the install, a pull there is the
+ * whole update. Read from anywhere else, the skills and the `jig` they call come apart.
+ */
+function sourceRow(w: World, inst: string, enabled: PluginEntry[]): Row {
+  const scopes = [
+    ...new Set(enabled.map((e) => (typeof e.scope === "string" ? e.scope : "unknown"))),
+  ];
+  const on = `plugin ${PLUGIN} enabled (${scopes.join(", ")})`;
+  const folder = join(inst, "plugins", "jig");
+  const real = (p: string): string => w.realpath(p) ?? p;
+  // Adding the install as the marketplace again points one added from anywhere else at it.
+  const repoint = fixBy(["claude", "plugin", "marketplace", "add", inst]);
+  let told = false;
+  for (const e of enabled) {
+    if (typeof e.readFromFolder === "string") {
+      told = true;
+      if (real(e.readFromFolder) !== real(folder))
+        return {
+          id: "plugin",
+          status: "warn",
+          message: `plugin ${PLUGIN} is read from ${e.readFromFolder}, not from the install`,
+          ...repoint,
+        };
+    } else if (typeof e.installPath === "string")
+      return {
+        id: "plugin",
+        status: "warn",
+        message: `plugin ${PLUGIN} is a copy at ${e.installPath}, not read from the install`,
+        ...repoint,
+      };
+  }
+  // A listing that names neither says nothing about where, and the row claims nothing.
+  return { id: "plugin", status: "pass", message: told ? `${on}, read from the install` : on };
 }
 
 const MARK: Record<Status, string> = { pass: "✓ ", warn: "! ", fail: "✗ ", skip: "- " };
@@ -213,10 +349,32 @@ function lines(rows: Row[]): string[] {
   ]);
 }
 
+/**
+ * `--fix`: the steps of the first row that has any, then the machine read again, until no
+ * row is left to try. A row is tried once, so a fix that does not take cannot loop, and a
+ * step that fails ends the run, since the rows below assume the one above.
+ */
+export function repair(w: World): Row[] {
+  const tried = new Set<string>();
+  for (;;) {
+    const rows = diagnose(w);
+    const next = rows.find((r) => r.steps !== undefined && !tried.has(r.id));
+    if (next === undefined) return rows;
+    tried.add(next.id);
+    for (const step of next.steps!) {
+      say(shown(step));
+      const r = w.run(step[0]!, step.slice(1));
+      if (r.status === 0) continue;
+      warn(`${shown(step)} failed: ${lastLine(r.stderr) || lastLine(r.stdout)}`);
+      return diagnose(w);
+    }
+  }
+}
+
 export function run(argv: string[], w: World = realWorld()): number {
   const { pos, opts } = parseArgs(argv, spec);
-  onlyFlags(pos, "jig doctor [--json]");
-  const rows = diagnose(w);
+  onlyFlags(pos, "jig doctor [--fix] [--json]");
+  const rows = opts.fix === true ? repair(w) : diagnose(w);
   answer(opts.json === true, rows, lines);
   return rows.some((r) => r.status === "fail") ? 1 : 0;
 }

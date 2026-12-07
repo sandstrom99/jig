@@ -8,21 +8,19 @@ so a clone is the install.
 
 ## Get started
 
-You need Node 24 or later and git.
+You need Node 24 or later and git, and Claude Code for the skills.
 
 ```bash
 git clone https://github.com/sandstrom99/jig ~/.local/share/jig
-ln -s ~/.local/share/jig/bin/jig ~/.local/bin/jig
-jig doctor
+~/.local/share/jig/bin/jig doctor --fix
 ```
 
-`jig doctor` says what else the machine needs and prints the command for each. To give
-Claude Code the plugin, once per machine:
-
-```bash
-claude plugin marketplace add ~/.local/share/jig
-claude plugin install jig@jig
-```
+The clone is the install. `jig doctor` prints one row per thing a working install needs,
+each failing row with the command that fixes it, and `--fix` runs those commands: it links
+`jig` into `~/.local/bin` and gives Claude Code the plugin. Without `--fix` it changes
+nothing and prints the same commands, to run by hand. One thing is left to you: if the
+`path` row still fails, it prints the line that puts `~/.local/bin` on PATH, for your
+shell's startup file.
 
 The plugin gives a session five skills, each reached by what you say rather than by its
 name: `retro` measures where a skill, an agent or a tool is slow, expensive or unreliable;
@@ -34,9 +32,10 @@ it belongs, which rung of the ladder it is and what it keeps from its first run;
 None of them tells you what to build on. Where a tool lives, what it is written in and
 how it draws are yours: `start` reads your own rules and asks for what they do not say.
 
-Update with `git -C ~/.local/share/jig pull --ff-only`. The verbs change at once. The
-skills are a copy Claude Code keeps, refreshed by the reinstall in
-[plugins/jig/README.md](plugins/jig/README.md).
+Update with `git -C ~/.local/share/jig pull --ff-only`. The verbs change at once and the
+skills at a session's next start, since Claude Code reads the plugin from the clone.
+`jig doctor` says when the clone has fallen behind its origin, and `jig doctor --fix`
+pulls it.
 
 > [!WARNING]
 > jig is early. Its shape still changes, there are no releases or migrations yet, and a
@@ -66,7 +65,7 @@ file, with its reason.
 
 | Verb | What |
 |---|---|
-| `jig doctor [--json]` | is this install healthy: Node, the install clone, the bin link, PATH, the state directory, the plugin |
+| `jig doctor [--fix] [--json]` | is this install healthy: Node, the install clone and whether it is behind its origin, the bin link, PATH, the state directory, the plugin and whether Claude Code reads it from the install; `--fix` runs the command each failing row prints, which is the setup of a new machine and the update of an old one |
 | `jig log [<name>] [append COL=VALUE…] [schema [--columns a,b]] [import <file>] [--by COL] [--where EXPR] [--ratio A/B] [--split D] [--show COL] [--bars] [--json]` | the run logs: every log with its rows and period; one log tallied; a row appended under its header; its columns declared or extended; an existing TSV imported |
 | `jig sessions --match TEXT [--agent NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, or that spawned an agent kind: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made |
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |

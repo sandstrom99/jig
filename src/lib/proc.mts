@@ -6,7 +6,8 @@
 //
 // `runSync` wraps spawnSync, and a binary that cannot start is an answer, `status` null
 // with the reason in `stderr`, rather than a throw: a verb that asks about the machine
-// reports a missing tool, it does not crash on one. `run` is the same answer from a child
+// reports a missing tool, it does not crash on one. A child that outlives the `timeoutMs`
+// it was given is killed and answered the same way. `run` is the same answer from a child
 // that runs alongside others, its output streamed into a file when one is named, and a
 // timeout that kills it is `status` null too. `pool` runs a list through an async function
 // a few at a time, as Python's ThreadPoolExecutor did for the scripts the verbs replaced.
@@ -45,13 +46,27 @@ function childEnv(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
   return out;
 }
 
-export function runSync(
-  cmd: string,
-  args: string[],
-  opts: { cwd?: string; env?: NodeJS.ProcessEnv; input?: string; maxBuffer?: number } = {},
-): ProcResult {
-  const r = spawnSync(cmd, args, { ...opts, env: childEnv(opts.env), encoding: "utf8" });
-  if (r.error) return { status: null, stdout: r.stdout ?? "", stderr: r.error.message };
+export type RunSyncOpts = {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  input?: string;
+  maxBuffer?: number;
+  timeoutMs?: number;
+};
+
+export function runSync(cmd: string, args: string[], opts: RunSyncOpts = {}): ProcResult {
+  const { timeoutMs, ...rest } = opts;
+  const r = spawnSync(cmd, args, {
+    ...rest,
+    timeout: timeoutMs,
+    env: childEnv(opts.env),
+    encoding: "utf8",
+  });
+  if (r.error) {
+    const timedOut = (r.error as NodeJS.ErrnoException).code === "ETIMEDOUT";
+    const reason = timedOut ? `${cmd} timed out after ${timeoutMs} ms` : r.error.message;
+    return { status: null, stdout: r.stdout ?? "", stderr: reason };
+  }
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
