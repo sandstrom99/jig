@@ -48,13 +48,14 @@ anywhere but the install, each with the command that fixes it.
 
 One thing, on the machine and nowhere else: `retro` and `audit` put each edit they propose
 in a run log, with the number it should move and, once you have answered, whether you took
-it or left it. The next look at the same tool reads it and says whether the number moved.
+it or left it. The next look at the same tool reads it and says whether the number moved,
+by how much, or how many more runs it would take to tell.
 `jig log edits` shows the count from proposed to held, and `jig log edits --by subject` the
 same per tool.
 
 ## It needs `jig`
 
-The skills call `jig` on PATH: `jig log`, `jig sessions`, `jig cost`, `jig sections` and
-`jig draw bars`. Installing `jig` is the clone and `jig doctor --fix` in the repository's
+The skills call `jig` on PATH: `jig log`, `jig sessions`, `jig cost`, `jig sections`,
+`jig compare` and `jig draw bars`. Installing `jig` is the clone and `jig doctor --fix` in the repository's
 README; `jig doctor` says what is missing. A skill that finds no `jig` says so and does what it
 can by hand.
