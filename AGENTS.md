@@ -137,7 +137,12 @@ run headless in a scaffolded directory, `claude -p --setting-sources project --p
 <the copy> --no-session-persistence`: it loads the copy's skills beside the harness's own
 and none of the machine's rules, skills or plugins, which the run's init record lists,
 and it leaves no transcript. `XDG_STATE_HOME` points at a throwaway, and Bash is allowed
-for `jig` and `git` alone, where a command holding `$VAR` or `$(…)` is refused.
+for `jig` and `git` alone, where a command holding `$VAR` or `$(…)` is refused. How many
+runs an arm gets is written down before the first run is read, beside the rule a run is
+counted by. Two runs an arm show that a change moved something and cannot rank two
+wordings: on 2026-12-07 two runs of one retro text made 8 and 5 of the eleven calls the
+trial counted, and two runs of another made 8 and 11, a spread as wide as the gap between
+the wordings under test. So a wording is not changed again on the strength of two runs.
 
 ## The ladder
 
