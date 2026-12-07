@@ -60,10 +60,14 @@ with step timings and verdicts under `$XDG_STATE_HOME/<tool>/`.
 
 **The sessions that used it.** Claude Code keeps transcripts at
 `~/.claude/projects/<working dir, / and . replaced by ->/<id>.jsonl`. Find them
-by content with `jig sessions`, never by date or name. A skill invocation leaves
-`<command-name>/<skill></command-name>` in a user turn; an agent spawn leaves an
-`Agent` tool call with its `subagent_type`. The verb reads only user turns for
-`--match`, so a session that merely grepped for the marker does not count.
+by content with `jig sessions`, never by date or name. A skill typed as a slash
+command leaves `<command-name>/<skill></command-name>` in a user turn, which
+`--match` finds. One the session reached from what the person said leaves only a
+`Skill` tool call, which `--skill <name>` finds by the skill's whole name, a
+plugin's with its plugin first (`jig:retro`), and the two flags together find
+either. An agent spawn leaves an `Agent` tool call with its `subagent_type`.
+The verb reads only user turns for `--match`, so a session that merely grepped
+for the marker does not count.
 
 **The last retro.** The pull request or commit that last changed the
 definition, and the sentences in the definition that cite run data. Those are
