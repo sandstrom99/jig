@@ -8,7 +8,9 @@
 //   - design §4's table: a row per verb, and no flag a verb lacks, though a row may name
 //     a verb still planned;
 //   - the plugin's Markdown and the README: a code span or a fenced line that opens with
-//     `jig <word>` names a verb, and every flag after it is one that verb takes.
+//     `jig <word>` names a verb, and every flag after it is one that verb takes;
+//   - a log the plugin declares: every `jig log <name> schema --columns` for it, and
+//     design §5, name the same columns, and a COL= handed to its `append` is one of them.
 //
 // The docs are prose, so nothing else fails when a verb is renamed or a flag written down
 // before it is built, and an agent told to run it gets `unknown option` with no way to
@@ -151,4 +153,65 @@ describe("the docs name verbs and flags that exist", () => {
       }
     });
   }
+});
+
+/** A text with each line a backslash ends joined to the next, so a wrapped command reads whole. */
+const unwrapped = (text: string): string => text.replace(/\\\n\s*/g, "");
+
+// Two skills write one log, and nothing but its header says which columns it has: a skill
+// that declares another list fails on the machine where the other skill ran first, and a
+// column a skill fills before the header has it is refused by `append`, mid-report.
+describe("a log the plugin declares has one header", () => {
+  const declared = new Map<string, { doc: string; columns: string[] }[]>();
+  const appends: { doc: string; log: string; code: string }[] = [];
+  for (const doc of pluginDocs())
+    for (const code of codeOf(unwrapped(read(doc)))) {
+      const declare = /^jig log ([a-z][a-z0-9-]*) schema --columns[ =]([a-z0-9_,]+)/.exec(code);
+      if (declare)
+        declared.set(declare[1]!, [
+          ...(declared.get(declare[1]!) ?? []),
+          { doc, columns: declare[2]!.split(",") },
+        ]);
+      const append = /^jig log ([a-z][a-z0-9-]*) append /.exec(code);
+      if (append) appends.push({ doc, log: append[1]!, code });
+    }
+
+  test("the plugin declares a log, so the tests below read something", () => {
+    assert.ok(declared.size > 0, "no `jig log <name> schema --columns` under plugins/jig/");
+  });
+
+  test("every declaration of a log names the same columns", () => {
+    for (const [log, all] of declared)
+      for (const { doc, columns } of all)
+        assert.deepEqual(columns, all[0]!.columns, `${doc} and ${all[0]!.doc} declare ${log}`);
+  });
+
+  test("an append to a declared log fills only its columns", () => {
+    for (const { doc, log, code } of appends) {
+      const columns = declared.get(log)?.[0]?.columns;
+      if (columns === undefined) continue;
+      const given = [...code.matchAll(/ ([a-z][a-z0-9_]*)=/g)].map((m) => m[1]!);
+      assert.ok(given.length > 0, `${doc}: ${code} fills no column`);
+      assert.deepEqual(
+        given.filter((c) => !columns.includes(c)),
+        [],
+        `${doc}: ${code}`,
+      );
+    }
+  });
+
+  test("design §5 lists a declared log's columns in the same order", () => {
+    const records = section(read("docs", "design.md"), "## 5. Records", "docs/design.md");
+    for (const [log, all] of declared) {
+      const listed = new RegExp(
+        `The \`${log}\` log holds[^.]*\\.\\s+Its columns, in order:\\s*((?:\`[a-z0-9_]+\`,?\\s*)+)`,
+      ).exec(records);
+      assert.ok(listed, `design §5 has no "The \`${log}\` log holds … Its columns, in order: …"`);
+      assert.deepEqual(
+        [...listed[1]!.matchAll(/`([a-z0-9_]+)`/g)].map((m) => m[1]!),
+        all[0]!.columns,
+        `design §5 and ${all[0]!.doc} on the columns of ${log}`,
+      );
+    }
+  });
 });
