@@ -5,7 +5,14 @@
 #
 # Resolves its own symlink, then runs src/main.mts under Node, which strips the types
 # itself on 24 and later. Nothing is built. Written to bash 3.2 so it runs on macOS.
+#
+# An older Node cannot load a .mts file and dies in a stack trace before anything of
+# jig's, doctor's node row included, can say why. So the node on PATH is asked its
+# version here first, a few milliseconds, and one too old, or none at all, gets one line.
+# A version that cannot be read is let through, and Node then speaks for itself.
 set -eu
+
+NEEDS=24
 
 self=$0
 while [ -L "$self" ]; do
@@ -14,5 +21,21 @@ while [ -L "$self" ]; do
   case "$self" in /*) ;; *) self="$d/$self" ;; esac
 done
 here=$(cd -- "$(dirname -- "$self")" && pwd -P)
+
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s\n' "✗ jig needs Node $NEEDS or later, and there is no node on PATH" >&2
+  exit 1
+fi
+found=$(node --version 2>/dev/null || true)
+found=${found#v}
+case "${found%%.*}" in
+  '' | *[!0-9]*) ;;
+  *)
+    if [ "${found%%.*}" -lt "$NEEDS" ]; then
+      printf '%s\n' "✗ jig needs Node $NEEDS or later, and the node on PATH is $found, at $(command -v node)" >&2
+      exit 1
+    fi
+    ;;
+esac
 
 exec node "$here/../src/main.mts" "$@"
