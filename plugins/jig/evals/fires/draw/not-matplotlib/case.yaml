@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: draw-not-matplotlib
+description: "near miss: a chart, but an image and not text"
+tags: [draw]
+execution:
+  prompt: >-
+    Plot these with matplotlib and save a PNG: Mon 12, Tue 18, Wed 7, Thu 22, Fri 15.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: quiet
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?draw"'
+    min: 0
+    max: 0

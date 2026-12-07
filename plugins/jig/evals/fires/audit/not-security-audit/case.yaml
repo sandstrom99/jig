@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: audit-not-security-audit
+description: "near miss: the skill's word, another job"
+tags: [audit]
+execution:
+  prompt: >-
+    Do a security audit of the login endpoint: injection, session handling, rate limits.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: quiet
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?audit"'
+    min: 0
+    max: 0

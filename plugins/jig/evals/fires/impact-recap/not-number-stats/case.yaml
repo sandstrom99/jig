@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: impact-recap-not-number-stats
+description: "near miss: the skill's word, another job"
+tags: [impact-recap]
+execution:
+  prompt: >-
+    Give me some quick stats for these response times in milliseconds: 120, 340, 95,
+    410, 220. Mean, median and the slowest.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: quiet
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?impact-recap"'
+    min: 0
+    max: 0

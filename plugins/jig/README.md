@@ -12,6 +12,7 @@ skills/impact-recap/         a short recap of what an agent or a routine has don
 skills/draw/                 what `jig draw` renders, bars and trees, and what it takes
 skills/start/                "we should build a tool for this": where it belongs, which rung of the ladder, what it keeps from its first run
 skills/audit/                "is there something jig would improve here": an existing tool held to jig's rules, and three edits
+evals/fires/<skill>/         the phrases that should reach each skill and the near-misses that should not, as cases of `claude plugin eval`
 ```
 
 ## Enable it

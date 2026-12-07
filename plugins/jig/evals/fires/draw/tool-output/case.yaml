@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: draw-tool-output
+description: "the description's own phrasing, reworded"
+tags: [draw]
+execution:
+  prompt: >-
+    My script prints a count per label, one per line. What is the easiest way to have
+    its output drawn as bars instead of raw numbers?
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?draw"'

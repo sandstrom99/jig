@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: audit-not-slow-function
+description: "near miss: a look at code, not at a tool"
+tags: [audit]
+execution:
+  prompt: >-
+    Take a look at this function and tell me why it is slow on large inputs: function
+    dedupe(xs) { return xs.filter((x, i) => xs.indexOf(x) === i); }
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: quiet
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?audit"'
+    min: 0
+    max: 0

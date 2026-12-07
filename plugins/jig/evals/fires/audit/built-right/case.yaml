@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: audit-built-right
+description: "the description's own phrasing, reworded"
+tags: [audit]
+execution:
+  prompt: >-
+    I wrote the reviewer agent in a hurry last month. Is it built right?
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?audit"'

@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: retro-earning-its-keep
+description: "the description's own phrasing, reworded"
+tags: [retro]
+execution:
+  prompt: >-
+    How is my review agent doing? Is it earning its keep?
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?retro"'

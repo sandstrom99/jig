@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: draw-text-tree
+description: "the description's own phrasing, reworded"
+tags: [draw]
+execution:
+  prompt: >-
+    Draw this as a text tree: src holds main.ts and a lib folder, lib holds parse.ts and
+    format.ts, and tests sits beside src with parse.test.ts in it.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: fires
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?draw"'

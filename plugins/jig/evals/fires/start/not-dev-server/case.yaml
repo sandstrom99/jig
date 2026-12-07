@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: start-not-dev-server
+description: "near miss: the skill's word, another job"
+tags: [start]
+execution:
+  prompt: >-
+    Start the dev server and tell me which port it is on.
+  max_turns: 1
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+  - name: quiet
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?start"'
+    min: 0
+    max: 0
