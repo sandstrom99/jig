@@ -882,7 +882,7 @@ export function prepare(c: string, wt: string, plant: Plant, env: NodeJS.Process
   );
 }
 
-/** What the orchestrate skill would send a reviewer for this change. */
+/** What a lead hands a reviewer with a change: the files, the outcome wanted and what is out of scope. */
 export const prompt = (wt: string, plant: Plant, files: string[]): string =>
   `Repository: ${wt}. Files: ${files.join(", ")}. Outcome: ${plant.outcome} ` +
   `Out of scope: ${plant.out_of_scope || "nothing named"}. Tools: no dependency is ` +

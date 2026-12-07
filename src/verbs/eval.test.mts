@@ -873,7 +873,7 @@ test("explorer run writes each session's stream, stderr and time, then clean kee
   assert.equal(existsSync(join(runs, "where-5.jsonl")), true);
 });
 
-test("reviewer run plants the fault on the change, uncommitted, and prompts as orchestrate would", async () => {
+test("reviewer run plants the fault on the change, uncommitted, and prompts as a lead would", async () => {
   const { root, repo, state, env } = world();
   const plants = join(state, "reviewer", "plants");
   mkdirSync(plants, { recursive: true });

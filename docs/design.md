@@ -21,7 +21,7 @@ jigs.
 |---|---|
 | Tools that run, record, measure and improve coding agents and the skills that drive them, on any repository | A product's own tooling. That stays in the product, beside the code it knows |
 | The skills those tools serve, shipped as one plugin | Machine configuration. Rules, settings and schedules stay where the person keeps a machine's configuration |
-| The record, the measure, the retro and the drawing that any way of running agents can use | A way of working. The orchestrate skill and its agents are the person's own method and live in their own configuration; jig records, measures and draws for it and takes nothing of it |
+| The record, the measure, the retro and the drawing that any way of running agents can use | A way of working. How a person runs agents on a task, the skill that leads and the agents it hands the work to, is their own method and lives in their own configuration; jig records, measures and draws for it and takes nothing of it |
 | The records every run leaves, and the verbs that read them | A tracker. The worklist is whatever the person tracks work in, and jig knows no tracker |
 | One command on PATH | An MCP server, a daemon, a web page |
 
@@ -30,7 +30,7 @@ jigs.
 0. **Start.** The moment someone says "we should build a tool for this", the `start`
    skill says where it belongs, which rung it is, and what it keeps from its first run;
    the `audit` skill holds a tool that already exists to the same rules.
-1. **Run.** A skill or an agent does work in a session: an orchestrated change, a scout.
+1. **Run.** A skill or an agent does work in a session: a change handed to agents, a nightly routine.
 2. **Record.** The run leaves a row in its log with `jig log <name> append`, and the
    session leaves its transcript where the harness keeps it.
 3. **Retro.** `jig log`, `jig sessions`, `jig cost` and `jig sections` read those
@@ -68,7 +68,8 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Reports | What a skill hands the person is the result in plain words: the few things worth doing, each with the reason it costs something and the one change. The method's own vocabulary, rule numbers, rungs, a row-by-row table, stays in the session's working notes and goes to the person only when asked. The person decides from the report; they are never asked to read the skill to decode it |
 | Feedback | Feedback on how a jig skill reported, asked or worked is an edit to that skill here, by pull request, the same turn, never a note in one machine's memory: the person works from several machines and a memory steers one, while the plugin steers every session on every machine. From someone who does not maintain jig it is an issue here, saying which skill, what was asked and what the session did, opened on their word. The same holds for a tool a retro or an audit found wanting: the edit lands where the tool lives, the way that repository says work lands. A skill told the same thing twice was not edited the first time |
 | Proposed edits | An edit a retro or an audit proposes is a prediction, that a number will move, and it is recorded as one, in the `edits` log (§5), before the person answers: the edit in the report's words, the number, and how the number is counted. What became of it is a later row, taken with where it landed or left with the person's reason, and the next look at the same tool counts each landed edit's number on both sides of its landing and writes whether it held. Before this the loop closed in a pull request body and in the next session's search for it: an edit nobody took left no trace, so the next look could propose it again, and nothing counted how much of the method's own advice held. Where that has been counted it is low (§12), which is the reason to count. The record is a run log the skills write with `jig log edits append`, so no verb, no file and no setting comes with it, and a person meets it as one line of the next report |
-| Orchestration | Not jig's. How the person runs agents on a task, the orchestrate skill and its explorer, coder and reviewer, is their way of working and lives in their own configuration. jig gives it the record (`jig log orchestrate`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
+| Orchestration | Not jig's. How a person runs agents on a task, which skill leads and which agents it hands the work to, is their way of working and lives in their own configuration. jig gives it the record (`jig log <name>`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
+| Examples | What a skill or a `--help` shows either runs as written on any account or is plainly the reader's own. A literal name is one every account has: a command, an agent kind or a tool call of the harness's own, a skill of this plugin, the `edits` log, the columns `start` gives a first log. Everything else stands in angle brackets, and none names a tool of the author's. The calls that fit one tool, which columns it reads against each other and which agent kinds are its phases, live with that tool, in the part of its definition that names its record. The retro looks for them there, `grep -n 'jig '` on the definition, and runs them first. Until 2026-12-07 the retro skill ended in such a list for one tool of the author's, text every other person's retro loaded and could not use. What the move was counted to cost that one tool is in §12 |
 | Dependency direction | Down only. A skill calls `jig …`. Code knows no skill, no model, no project and no tracker. What is one person's or one repository's, a path, a tracker, a budget, reaches a verb as a flag and sits in the skill under *In this repository* |
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
 | Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. No other project of the author's by name either: a neighbour is named by what it is, a product, a machine's configuration, a tracker, so the text reads the same for someone who has none of them, and the one place a source is cited by name is §12, where a reader can open it. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
@@ -258,8 +259,8 @@ came with the first measure of the plugin's own skills.
 - **A kind of drawing as a verb.** Bars, a table, a tree are kinds of `jig draw`, in one
   file; the skills compose a report around what it draws, and none is made to use it.
 - **Appending to a log by hand.** A skill that tells an agent to write a TSV line is the
-  failure `jig log append` exists to end: the orchestrate log reached four header
-  generations with no marker that way.
+  failure `jig log append` exists to end: the first log brought in here had reached four
+  header generations with no marker that way.
 - **Anything about one repository.** A verb takes the repository as `--repo` or works in
   the current directory, and nothing in `src/` names one.
 - **A first look as a verb.** Someone new has no tool of their own, so no marker to pick
@@ -297,12 +298,12 @@ the header, blank where nothing was given. A tab or a newline inside a value bec
 space. The verb owns the header, so a skill cannot write a ragged row and a retro never
 has to guess which generation a row is from.
 
-The first log is `orchestrate`, brought in with `import` from the file the skill used to
-append by instruction. Its columns, in order: `date`, `repo`, `task`, `explorers`,
-`coders`, `redos`, `agent_tokens`, `outcome`, `reviewers`, `findings`, `confirmed`,
-`missed`, `gaps`, `quality`, `accepted`, `fixed`, `reverted`, `chunks`. The file being
-imported holds rows under four header generations of 8, 13, 17 and 18 columns; `import`
-pads each to the current header, since every generation added columns at the end.
+A log's columns are its tool's own. They are declared where the tool is defined, and
+this document lists them for the two logs jig's own work writes and for no other.
+`import` is for a log older than the verb. The first one brought in was a file a skill
+had appended by instruction, with rows under four header generations of 8, 13, 17 and
+18 columns, and `import` pads each row to the current header, since every generation
+added its columns at the end.
 
 The `fires` log holds one row per skill for each measured result, printed by
 `jig fires <result> --rows` and brought in with `import`, so no count in it is typed. Its
@@ -582,6 +583,24 @@ the three is needed to use jig.
   in a reply and, where an edit was made, in its pull request, and a run log of the
   author's own that keeps one proposed edit a run in a column had no column for what
   became of any.
+- That the examples name nobody's tool (§2, *Examples*) was tried on 2026-12-07, headless
+  on Sonnet, one request a run, in scaffolded directories with a throwaway state directory
+  and home; how a run is counted was written down before any was read. On two invented
+  tools, a nightly routine with a log and a skill with sessions and no log, three runs
+  each, no call named a log, an agent kind, a path or a column the scaffold lacked,
+  before the change (0 of 6) or after it (0 of 6). The old examples misled no session, so
+  the change is for the reader. The author's own tool, on a copy of its run log and on
+  invented sessions in its shape, was counted by the eleven calls the old list held. Both
+  runs made all eleven before. After, with nothing in the tool's own text, five and
+  three; with the list in the tool's own text, eight and five, and eight and nine under
+  the wording before the last; with the list left in the retro skill below the new
+  examples, eight and eleven. The calls lost most often were two of its three ratios,
+  and the reports of every arm spoke of the same measures, since a bare tally prints the
+  sums a ratio divides. Two earlier wordings, which had the retro work the calls out from
+  the definition's prose, made two of the eleven in each of four runs, and eleven and
+  three with the list in the tool's own text; those ran on a home with no session in it,
+  where an arm that probed first rightly made no mark, and the scaffold was changed for
+  it. The traces are kept on the machine that ran them.
 - The size signal of §3 is the `loc` skill of the machine-configuration repository,
   whose script `jig loc` ported on 2026-10-27 with its JSON held equal to the script's;
   the skill names the verb since. The signals and the agent questions were set down the

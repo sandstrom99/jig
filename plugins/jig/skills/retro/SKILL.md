@@ -32,7 +32,7 @@ place in the subject's text or flow, and one edit. The edit is a trim as often
 as an addition: a section the data never exercises is a cost every run pays.
 The edit names what will be better for the person, in plain words and under
 fifteen: "the brief flags issues ready to close", not "add a landed mark to
-lin brief and a Start rule". Which file, flag or line carries it is the pull
+the brief command and a Start rule". Which file, flag or line carries it is the pull
 request's to say, under §7, once the person has picked.
 Mark estimates with `~`. The report is terminal text and goes nowhere else
 unless the person asks. Write in the language of the request.
@@ -51,12 +51,16 @@ split points for step 3:
 
 ```bash
 git log --format='%h %ad %s' --date=short -- <the definition>
+grep -n 'jig ' <the definition>
 ```
 
-**Its own run log, if it keeps one.** Orchestrate records each run with
-`jig log orchestrate append`; `jig log` lists every log with its rows and
-period, and `jig log <name>` tallies one. A tool may keep a directory per run
-with step timings and verdicts under `$XDG_STATE_HOME/<tool>/`.
+Read whole the part the second finds. It names the subject's log and what
+each column is for, and may hold the calls its owner reads the record with.
+Run those first, as written.
+
+**Its own run log, if it keeps one.** `jig log` lists every log with its rows
+and period, and `jig log <name>` tallies one. A tool may keep a directory per
+run with step timings and verdicts under `$XDG_STATE_HOME/<tool>/`.
 
 **The sessions that used it.** Claude Code keeps transcripts at
 `~/.claude/projects/<working dir, / and . replaced by ->/<id>.jsonl`. Find them
@@ -65,9 +69,10 @@ command leaves `<command-name>/<skill></command-name>` in a user turn, which
 `--match` finds. One the session reached from what the person said leaves only a
 `Skill` tool call, which `--skill <name>` finds by the skill's whole name, a
 plugin's with its plugin first (`jig:retro`), and the two flags together find
-either. An agent spawn leaves an `Agent` tool call with its `subagent_type`.
-The verb reads only user turns for `--match`, so a session that merely grepped
-for the marker does not count.
+either. An agent spawn leaves an `Agent` tool call with its `subagent_type`,
+which `--agent <kind>` finds. The verb reads only user turns for `--match`, so
+a session that merely grepped for the marker does not count. Below, `<pick>`
+stands for the flags that found them.
 
 **What the last look proposed.** A retro or an audit leaves each edit it
 proposes as rows of the `edits` log: the edit, the number it was to move, and
@@ -91,12 +96,23 @@ Numbers come from records, never from what a run's own summary claims.
 
 ## 2. Measure: four questions
 
+A tool's own run records answer these better than transcripts. A directory
+per run takes a few lines of throwaway Python; a run log is tallied by
+`jig log <name>`:
+
+```bash
+jig log <name> --ratio <column>/<column> --by <column> --where '<column>>=1'
+```
+
+A `--ratio` for each pair of columns the definition reads against each
+other. Quote a `--where` with `<` or `>` in it, or the shell reads a redirect.
+
 **Reliability.** How do runs end, and where do they stall: errors, repeats,
 redos, partials. The run log's outcome column answers the first; `jig sessions`
 counts tool errors, `SendMessage` redos and its top error texts.
 
 ```bash
-jig log orchestrate --where outcome=partial --show task
+jig log <name> --where outcome=partial --show task
 ```
 
 **Speed.** Active minutes per run and where they go, by phase. Active means
@@ -104,15 +120,18 @@ the gaps between turns of at most `--idle` minutes (15 by default), so a night
 away from the keyboard does not count.
 
 ```bash
-jig sessions --match '<command-name>/orchestrate</command-name>' \
-  --mark code='^Agent .*"subagent_type":"coder"' --mark pr='^Bash .*gh pr create'
+jig sessions <pick>
+jig sessions <pick> \
+  --mark <phase>='^Agent .*"subagent_type":"<kind>"' --mark pr='^Bash .*gh pr create'
 ```
 
-A `--mark NAME=REGEX` is tested against each tool call written as
+The first call's summary lists the agent kinds the sessions spawned. A
+`--mark NAME=REGEX` is tested against each tool call written as
 `<tool name> <compact JSON of its input>`, and its first match in a session
-starts a phase. Give the marks in the order the phases are expected; the
-aggregate then gives each phase's share of all active minutes, which is
-usually where the first point comes from.
+starts a phase: one mark for each agent kind and each command that starts a
+step, `'^Bash .*<command>'`. Give the marks in the order the phases are
+expected; the aggregate then gives each phase's share of all active minutes,
+which is usually where the first point comes from.
 
 **Cost.** Tokens by agent kind and dollars per run. `jig sessions` reports
 subagent tokens from the completion notices, split by `subagent_type`, and
@@ -124,7 +143,7 @@ words per section with `jig sections`, then count how often each part shows up
 in the sessions:
 
 ```bash
-jig sessions --match '<command-name>/orchestrate</command-name>' --grep notdone='## Not done'
+jig sessions <pick> --grep <part>='<a heading or a phrase only that part writes>'
 ```
 
 A `--grep NAME=REGEX` counts hits in the text of user and assistant turns,
@@ -138,17 +157,13 @@ tallies every match, so how often a verb or a flag was run since the
 definition last changed is read from the transcripts with nothing written:
 
 ```bash
-jig sessions --match '<command-name>/orchestrate</command-name>' --since <date> \
-  --count log='^Bash .*jig log ' --count cost='^Bash .*jig cost' --bars
+jig sessions <pick> --since <date> \
+  --count <verb>='^Bash .*<command> <verb>' --bars
 ```
 
 A verb or a flag no session ran is a trim too, once its age says it is
 unwanted rather than new. How many lines it holds is the audit's reading,
 not this one's.
-
-A tool's own run records answer these better than transcripts when it has
-them. Tally them with `jig log` when they are a table, and with a few lines
-of throwaway Python when they are a directory per run.
 
 ## 3. Check the last change
 
@@ -156,7 +171,7 @@ Take the date of the last change to the definition and measure the same
 things on both sides of it:
 
 ```bash
-jig log orchestrate --split 2026-10-24
+jig log <name> --split <date>
 ```
 
 For the sessions, run `jig sessions --since <date>`, and `--since` with
@@ -185,7 +200,7 @@ next look measures it.
 
 Rank by the largest share of minutes, tokens or partials that one edit can
 move, and carry the number that shows it. One point per cause, not per
-symptom: three findings that all come from a coder rewriting its brief are one
+symptom: three findings that all come from an agent rewriting its brief are one
 point. A point that cannot say in one plain line what gets better is not
 ready; measure more or drop it.
 
@@ -220,9 +235,7 @@ Render it with `jig draw bars`, fed by the `--bars` output of either verb or by
 `jig sections`:
 
 ```bash
-jig sessions --match '<command-name>/orchestrate</command-name>' \
-  --mark code='^Agent .*"subagent_type":"coder"' --mark pr='^Bash .*gh pr create' \
-  --bars | jig draw bars
+jig sessions <pick> <step 2's marks> --bars | jig draw bars
 ```
 
 Keep the longest bar about 24 blocks, the default. `--bars` prints every
@@ -244,7 +257,7 @@ section 6 says:
 
 ```bash
 jig cost --rates rates.json \
-  $(jig sessions --match '<command-name>/orchestrate</command-name>' --paths)
+  $(jig sessions <pick> --paths)
 ```
 
 That prices every matched session, including the ones Claude Code priced;
@@ -277,24 +290,3 @@ someone who maintains jig that is an edit here, in this file, by pull
 request, the same turn. For anyone else it is an issue on jig's repository,
 saying which skill, what was asked and what the session did, opened on the
 person's word. Design §2, *Feedback*, says why.
-
-## The orchestrate recipe
-
-The calls for the common case, in the order the report uses them:
-
-```bash
-jig log orchestrate \
-  --ratio confirmed/findings --ratio accepted/quality --ratio reverted/fixed
-jig log orchestrate --by chunks --where 'coders>=1'
-jig log orchestrate --where outcome=partial --show task
-jig sessions --match '<command-name>/orchestrate</command-name>' \
-  --mark explore='^Agent .*"subagent_type":"explorer"' \
-  --mark code='^Agent .*"subagent_type":"coder"' \
-  --mark review='^Agent .*"subagent_type":"reviewer"' \
-  --mark pr='^Bash .*gh pr create' \
-  --grep sweep='sweep' --grep notdone='## Not done'
-jig sections ~/.claude/skills/orchestrate/SKILL.md \
-  | jig draw bars
-```
-
-Quote every `--where` with `<` or `>` in it, or the shell reads a redirect.
