@@ -165,7 +165,9 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
   something else entirely tests nothing.
 - **One turn.** A session reaches for a skill on its first move or not at all: all 65
   skill calls in the 110 pilot runs that were allowed three turns came first, on three
-  models. So a case stops after one turn, at about six tenths of the cost of three.
+  models. It held again on Sonnet with a repository scaffolded: 20 runs allowed six
+  moves never called, and 6 that called did so first. So a case stops after one turn,
+  at about six tenths of the cost of three.
 - **Three runs a phrase, and the phrase is the unit.** On Sonnet 49 of 50 phrases gave
   the same answer in all three runs and on Haiku 47, so another run of a phrase adds
   little and another phrase adds a lot. A skill has six phrases that should fire and
@@ -175,7 +177,10 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
   `jig eval … score --baseline` does, and a drop is an interval wholly below zero. The
   same skills measured twice on Haiku gave 54 and then 55 of 90, with no skill's
   interval off zero. One description with its sentence of phrasings cut, half its
-  words, fell from 18 of 18 to 10 of 18 on Sonnet, -0.44 [-0.83,-0.11].
+  words, fell from 18 of 18 to 10 of 18 on Sonnet, -0.44 [-0.83,-0.11]. An interval
+  over six phrases leaves zero only once three of them move, so a change aimed at one
+  or two is read per phrase: two of `start`'s went from 0 of 3 to 3 of 3 and the
+  interval read +0.33 [+0.00,+0.67].
 - **The model is a flag of the runner, recorded in the row, and two results are
   compared on one model.** On the same phrases reach rose with the model: 54 of 90 on
   Haiku, 83 of 90 on Sonnet, 30 of 30 on Fable at one run a phrase, and no near-miss
@@ -194,10 +199,20 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
   and nothing of the person's, so a rate is how well a description is reached for on
   its own. It does not show a jig skill losing a phrase to a person's other skills, or
   to a rule of theirs that says how such a request is handled. A run also starts in an
-  empty directory, so a phrase that leans on what the person has open finds nothing
-  there: the two `start` phrases rewritten from real sessions never fired on Sonnet,
-  and both fired on Fable in their one run. And whether a skill, once reached, does
-  good work is another measure.
+  empty directory with nothing said before it, and stops at the first move: the session
+  one of `start`'s phrases was rewritten from read the repository once and called the
+  skill on its second move, which a run here counts as a miss. And whether a skill,
+  once reached, does good work is another measure.
+- **A miss is read from what the session did instead**, the first move in the run's
+  trace, before it is put down to the measure or to the description. Two of `start`'s
+  phrases, both rewritten from real sessions, never fired on Sonnet, and the empty
+  directory was the first reading. It was wrong: in a small scaffolded repository with
+  six moves Sonnet still never called the skill, 20 runs of 20, and in the 8 whose
+  traces were kept it had written the tool itself by its fourth move. Both phrases are
+  orders, where the four that fired are a question or a proposal, and the description
+  claimed talk about a tool and nowhere said that it comes before the work. With that
+  said, both fired in every run, there and in the empty directory. Haiku stayed where
+  it was, 6 of 18 and then 7.
 
 A phrase that fails stays. A description is changed for a reason and then measured; it
 is never tuned until every phrase passes, which would fit it to fifty sentences.
@@ -501,7 +516,9 @@ the three is needed to use jig.
   negative worth having, three runs a phrase, the model the session runs on. The
   numbers under *Whether a skill fires* are this repository's own runs of that day at
   commit `8664d54`, kept as results and as rows of the `fires` log on the machine that
-  ran them.
+  ran them. The numbers about `start`'s two orders are runs of the same day: the
+  scaffolded ones were trials and are not kept, and the result after its description
+  changed is.
 - That Claude Code reads the plugin from the install's folder (§7) was read on
   2026-12-07 from Claude Code 2.1.327, in an account made for the purpose: a skill was
   changed in the folder and then in the cached copy, and `claude plugin details` followed
