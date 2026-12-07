@@ -11,17 +11,19 @@ argument-hint: "<the thing to build, in a sentence>"
 
 By what the person says, not by its name. "We should build a tool for this", "let's make
 X with jig", "could this be automated" is the moment, and the session takes it: one line
-saying it is working the idea through jig's start, then the questions below, then the
-plan. `/jig:start` exists for someone who wants to name it, and is not the way. A
-session that waits to be told the skill's name has missed the point of having it.
+saying it is working the idea through jig's start, then a look at what the request and
+the repository already answer, then the questions that are left, then the plan, and no
+file written until the person has seen it. `/jig:start` exists for someone who wants to
+name it, and is not the way. A session that waits to be told the skill's name has missed
+the point of having it.
 
 A new tool is a guess until it has run. The ones that lasted were built one rung at a
 time: a procedure done by hand, then a skill that says how, then code the moment a
 throwaway script would be written twice, then a measure before a model or an agent was
 chosen, then a schedule, then a record for the question the first retro could not
-answer. This skill asks the questions in that order and ends with a plan one screen
-long. It writes no code and makes no file; the plan says what the first change is, and
-that change is made the way the repository it lands in says work is done.
+answer. This skill works through the questions in that order and ends with a plan one
+screen long. It writes no code and makes no file; the plan says what the first change
+is, and that change is made the way the repository it lands in says work is done.
 
 The order of the rungs, the record and the proof are what this skill holds a tool to.
 Where the tool lives, what it is written in and how it draws are the person's. For
@@ -29,10 +31,26 @@ those it reads the rules this session has loaded, and asks for what they do not 
 
 ## 1. What is done by hand today
 
-Ask, and write the answer down in a sentence: what does the person do now, step by step,
-when this comes up? If the answer is "nothing yet", the tool is not next; doing it by
-hand once is, and this skill ends with that as the plan. A procedure nobody has run is a
-guess about what the tool should do, and the guess is usually wrong in the second step.
+What does the person do now, step by step, when this comes up? Write the answer down in
+a sentence, taken from where it already is, in this order:
+
+1. **What was said**, in the request and before it. "A tool for this" usually points at
+   something the session has just watched or done.
+2. **The repository the session is in.** The skill is reached before anything is opened
+   so that nothing is built ahead of the plan; once it has loaded, open it. Read what
+   the request names, a script, a command, a workflow, then the repository's own
+   instructions and where its tools and their tests are: a handful of files. The look
+   changes nothing and ends in a message to the person. After it the first change often
+   looks small and obvious, and it still waits, because the person has not seen the
+   plan. §2, §4 and §6 find most of their answers in the same look.
+3. **The person.** Say back what was found, mark what is a guess, and ask only for what
+   neither holds, usually how often this comes up and what they do with the result. A
+   person asked where their scripts are, when those sit in the repository, has been
+   handed work the session could have done.
+
+If the answer is "nothing yet", the tool is not next; doing it by hand once is, and this
+skill ends with that as the plan. A procedure nobody has run is a guess about what the
+tool should do, and the guess is usually wrong in the second step.
 
 Then the one test that decides whether code is due: **would a throwaway script be
 written a second time?** Once is fine and is how the by-hand version is proved. Twice
@@ -177,7 +195,7 @@ One screen, this shape, so two plans compare and a later retro can check it held
 
 ```
 <Name>: start
-By hand today:   <the sentence from §1>
+By hand today:   <the sentence from §1>, from <what was said | the repository | a guess to confirm>
 Lives in:        <the repository or directory, by its own name>, as <a script | a skill | a command | a rule | a kind of …>
 Rung:            <1 to 5>, because <what exists today>
 Built on:        <no code yet | the machines it runs on; the language>, from <the home's standards | the person's rules | the person, asked>
@@ -189,9 +207,10 @@ Not yet:         <one line each>
 First change:    <the one change, in a sentence>
 ```
 
-The plan is terminal text and goes nowhere else unless the person asks. Then the first
-change is made where the tool lives, the way that repository's rules say work lands, and
-the row it writes on its first run is the beginning of its record.
+The plan is terminal text and goes nowhere else unless the person asks. Once they have
+seen it and said to go on, the first change is made where the tool lives, the way that
+repository's rules say work lands, and the row it writes on its first run is the
+beginning of its record.
 
 ## What the home decides
 
