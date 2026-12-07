@@ -36,6 +36,12 @@ test("runSync on a missing binary is status null with the reason, not a throw", 
   assert.match(r.stderr, /ENOENT/);
 });
 
+test("runSync kills a child that outlives its timeout, and says so as the reason", () => {
+  const r = runSync(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { timeoutMs: 200 });
+  assert.equal(r.status, null);
+  assert.match(r.stderr, /timed out after 200 ms$/);
+});
+
 test("run hands back the status and the output, and feeds the input it is given", async () => {
   const r = await run(
     process.execPath,
