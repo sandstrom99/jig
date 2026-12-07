@@ -105,8 +105,12 @@ jig fires ~/.local/state/jig/fires/<branch> --baseline ~/.local/state/jig/fires/
 
 A skill's ten phrases, three runs each, cost about a dollar on Sonnet, and all fifty about
 four (2026-12-07). `--no-publish` keeps the report on the machine, and `--trust-plugin`
-answers the runner's first-run question for a session that cannot be asked. Why one turn,
-three runs and this runner is `docs/design.md` §3, *Whether a skill fires*.
+answers the runner's first-run question for a session that cannot be asked. A run
+whose first move is a tool call, a skill or any other, stops at the one-turn cap, which
+the runner prints as `error: … Reached maximum number of turns (1)` and still grades:
+that line is the expected one. It also keeps that run's temp directory, `claude-eval-*`
+under the system's temp directory, so clear those after a long series. Why one turn, three runs and this runner is
+`docs/design.md` §3, *Whether a skill fires*.
 
 ## The ladder
 
