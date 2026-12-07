@@ -159,8 +159,8 @@ Do nothing with the rest. They stay in this session, where the person can ask.
 ## 5. The visual
 
 One code block, one or two panels, the split that carries the top finding.
-Render it with `jig draw bars`, by the `draw` skill's rules, fed by `--bars`
-output of either verb or by `jig sections`:
+Render it with `jig draw bars`, fed by the `--bars` output of either verb or by
+`jig sections`:
 
 ```bash
 jig sessions --match '<command-name>/orchestrate</command-name>' \

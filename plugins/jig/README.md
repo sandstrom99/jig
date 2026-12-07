@@ -9,7 +9,7 @@ and the rest, exist and are not the way.
 .claude-plugin/plugin.json   the manifest
 skills/retro/                where a skill, an agent or a tool is slow, expensive or unreliable, and which three edits would help most
 skills/impact-recap/         a short recap of what an agent or a routine has done and what it cost, for people outside the work
-skills/draw/                 which text view fits a point and the rules each one follows
+skills/draw/                 what `jig draw` renders, bars and trees, and what it takes
 skills/start/                "we should build a tool for this": where it belongs, which rung of the ladder, what it keeps from its first run
 skills/audit/                "is there something jig would improve here": an existing tool held to jig's rules, and three edits
 ```
