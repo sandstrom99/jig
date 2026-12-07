@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Hold an existing tool, a skill, an agent, a script, a routine or a whole suite, to jig's rules and say which rung of the ladder it is on, which rules it breaks, and the three edits that would bring it in line, each with the rule it serves. Use the moment someone asks, in their own words, "can we take a look at this routine", "is there something easy we could improve here", "does this follow jig's rules", "is <tool> built right", "what would jig say about <tool>", "go through my tools", or before moving a tool into jig; nobody has to name the skill, and in passing it runs behind the scenes and brings back the three edits in plain words. Reads the tool's definition and its records; a retro measures what a tool did, an audit reads what it is.
+description: Hold an existing tool, a skill, an agent, a script, a routine or a whole suite, to jig's rules and say which rung of the ladder it is on, which rules it breaks, and the three edits that would bring it in line, each with the rule it serves. Use the moment someone asks, in their own words, "can we take a look at this routine", "is there something easy we could improve here", "does this follow jig's rules", "is <tool> built right", "what would jig say about <tool>", "go through my tools", or before a tool moves to a shared home or goes public; nobody has to name the skill, and in passing it runs behind the scenes and brings back the three edits in plain words. Reads the tool's definition and its records; a retro measures what a tool did, an audit reads what it is.
 disable-model-invocation: false
 argument-hint: "<the tool, skill, agent or directory to audit>"
 ---
@@ -41,7 +41,7 @@ A tool is rarely one file. Before judging, list what it is made of:
 
 - **its text:** the `SKILL.md`, the agent file, the rule, the README section that
   teaches it;
-- **its code:** the script or verb, its tests, the lib it leans on;
+- **its code:** the script or command, its tests, the lib it leans on;
 - **its wiring:** the hook, the routine, the make target, the plugin manifest;
 - **its records:** the log it writes, the state directory, the transcripts of sessions
   that used it (`jig sessions --match <its marker>` finds them).
@@ -62,11 +62,11 @@ when it is broken. Mark each `holds`, `breaks` or `n/a`, with one clause of evid
 | 4 | It keeps a record of its own runs, under a header it owns | `jig log` lists it; or a state directory with run files; or nothing | a retro on it is memory, not measurement |
 | 5 | Every number in its text cites the run and the date that produced it | the skill's sentences with figures in them | a figure with no run behind it is repeated for years |
 | 6 | A model or an agent it uses was chosen by a measure | the eval, the proof, the comparison that picked it | the cost is paid every run and nobody knows what it buys |
-| 7 | Its text names the command, never a path into a scripts directory, and a skill's directory holds Markdown only | `grep` the skill for `scripts/`, `python3`, `../` | a script in a skill has no test and no gate, and reaches its neighbour by a path that moves |
+| 7 | Its text names the command, never a path into a scripts directory, and a skill's directory holds Markdown only | `grep` the skill for `scripts/`, `../` and an interpreter run on a file's path | a script in a skill has no test and no gate, and reaches its neighbour by a path that moves |
 | 8 | Dependencies point down: the skill calls the code, the code knows no skill | the code for skill names, the skill for the code's internals | a change to either breaks the other out of sight |
 | 9 | A helper two tools need lives once, in a lib | duplicated functions across its files, or across it and its neighbours | a fix lands in one copy |
-| 10 | Tests sit beside the code and touch no real state or network | the test files; what they read and write | a test that passes locally and never runs in the gate, or one that writes to the person's state |
-| 11 | A read takes `--json`; a write that reaches outside the tool's own state, a repository, a console, a deployment, previews first and changes only with `--apply` | the verbs' flags and headers | an agent parses prose, or runs the form that changes the world by accident |
+| 10 | The code has tests, the gate runs them, and they touch no real state or network | the test files, wherever that repository keeps them; what the gate runs; what they read and write | a test that passes locally and never runs in the gate, or one that writes to the person's state |
+| 11 | A read has a form a program can parse, `--json` or its like; a write that reaches outside the tool's own state, a repository, a console, a deployment, previews first and changes only when told to, `--apply` or its like | the commands' flags and help | an agent parses prose, or runs the form that changes the world by accident |
 | 12 | It says what it is not: the rungs, kinds and cases left for later are written down | the design, the README, the skill's last section | a reader cannot tell a decision from an omission |
 | 13 | Nothing private is in it: no private id, path, hostname or person in code, comments, fixtures or docs | `grep` for ticket ids, home paths, hostnames, names | the tidy-up before sharing is a rewrite |
 | 14 | Each file and area is one thing a reader can name, at the size what it does needs | the lines per file and per area of its tree, counted over the tracked files (`jig loc --repo <dir>` for the areas, `jig loc --files <area>` for the files of one), read beside what each file holds. No figure is a threshold: the evidence is the count and what is in the file | a file that carries several things is edited for one and breaks for another, and the tool's shape cannot be read from its listing |
@@ -75,10 +75,10 @@ Not every rule applies to every tool. A tool that lives in a product's own tooli
 follows that repository's standards for file shape and testing, and rules 1 to 8, 12 and
 14 still hold for it. A rule marked `n/a` says why in a word.
 
-No rule is about taste. How a tool draws, which language it is written in and how its
-report is laid out are its owner's to choose, and an audit that marked one down for them
-would be telling a person how to work. A rule is here because its reason holds on a
-stack this file has never seen.
+No rule is about taste. How a tool draws, which language it is written in, where its
+tests sit, how its flags are spelled and how its report is laid out are its owner's to
+choose, and an audit that marked one down for them would be telling a person how to
+work. A rule is here because its reason holds on a stack this file has never seen.
 
 ## 3. The rung
 
@@ -127,12 +127,13 @@ fits a tool that is being brought up a rung.
 ## After the report
 
 Feedback on the audit itself, that the report was too long, named things the person
-had no context for, missed what mattered, is feedback on this skill, and the edit is
-made here, in this file, by pull request, the same turn. Not in a memory on the machine
-the session runs on: the person works from several machines and a memory steers one,
-while the skill steers every session that loads the plugin. Design §2, *Feedback*,
-says why, and the same holds for a tool the audit found wanting: the edit lands where
-the tool lives.
+had no context for, missed what mattered, is feedback on this skill, and it goes to the
+skill. Not into a memory on the machine the session runs on: a memory steers one
+machine, while the skill steers every session that loads the plugin. For someone who
+maintains jig that is an edit here, in this file, by pull request, the same turn. For
+anyone else it is an issue on jig's repository, saying which skill, what was asked and
+what the session did, opened on the person's word. Design §2, *Feedback*, says why, and
+the same holds for a tool the audit found wanting: the edit lands where the tool lives.
 
 ## Going through many tools
 

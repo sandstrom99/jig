@@ -31,6 +31,9 @@ cost; `draw` says what `jig draw` renders and what it takes; `start` answers "we
 it belongs, which rung of the ladder it is and what it keeps from its first run; and
 `audit` answers "is there something jig would improve in this tool" with three edits.
 
+None of them tells you what to build on. Where a tool lives, what it is written in and
+how it draws are yours: `start` reads your own rules and asks for what they do not say.
+
 Update with `git -C ~/.local/share/jig pull --ff-only`. The verbs change at once. The
 skills are a copy Claude Code keeps, refreshed by the reinstall in
 [plugins/jig/README.md](plugins/jig/README.md).
