@@ -72,6 +72,42 @@ How a verb is written, rule by rule with the file that shows each, is
 stdout and talk on stderr, `--json` on every read verb, no `process.exit()`, no
 shell strings, no dependency.
 
+## Changing a skill's description
+
+A skill is reached by its description and nothing else, so a change to one is measured
+before it merges. Each skill's phrases, the ones that should reach it and the near-misses
+that should not, are cases under `plugins/jig/evals/fires/<skill>/`. `claude plugin eval`
+runs each in a fresh session that loads the plugin directory it is given and nothing else
+of the machine's, and `jig fires` counts the result per skill.
+
+```bash
+claude plugin eval plugins/jig --tag <skill> --model sonnet --ablation none --threshold 0 \
+  --max-cost-usd 2 --no-publish --trust-plugin --output-dir ~/.local/state/jig/fires/<branch>
+jig fires ~/.local/state/jig/fires/<branch> --baseline ~/.local/state/jig/fires/<main>
+```
+
+- **The baseline is the same command on `main`'s skills**, pointed at the install's
+  plugin, `~/.local/share/jig/plugins/jig`, pulled first, with its own `--output-dir`
+  and the same model. Nothing is written into the install. A result already kept for
+  the commit the install is at serves again.
+- **A drop is an interval wholly below zero** on *fired when it should*, or wholly
+  above it on *fired when it should not*. One that holds zero is noise. Paste both
+  blocks into the pull request. A description is never tuned until a phrase passes: a
+  phrase that fails is a finding, and it stays.
+- **Leave `--tag` out when the change moves a line between skills.** `retro`, `audit`,
+  `impact-recap` and `start` each hold a near-miss that is a sibling's job.
+- **A new phrase is a new directory**: copy a neighbour's `case.yaml`. Add one when a
+  session shows a skill missing what it should take, or taking what it should not,
+  rewritten so no private name survives.
+- **After the merge, record it**, with the commit as the name:
+  `jig fires <result> --rows --name <commit>` into a file, then
+  `jig log fires import <file>`.
+
+A skill's ten phrases, three runs each, cost about a dollar on Sonnet, and all fifty about
+four (2026-12-07). `--no-publish` keeps the report on the machine, and `--trust-plugin`
+answers the runner's first-run question for a session that cannot be asked. Why one turn,
+three runs and this runner is `docs/design.md` §3, *Whether a skill fires*.
+
 ## The ladder
 
 A tool here starts as a skill, becomes a verb when a throwaway script would be
