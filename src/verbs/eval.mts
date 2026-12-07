@@ -483,9 +483,12 @@ export function cmdCases(a: CasesOpts, env: NodeJS.ProcessEnv): void {
   );
 }
 
-/** cases.json as `cmdScore` and `cmdRun` read it, in its own order. */
-function readCases(state: string): Case[] {
-  const raw = JSON.parse(readFileSync(join(state, "cases.json"), "utf8")) as CaseFile[];
+/** cases.json as `cmdScore` and `cmdRun` read it, in its own order; with none yet, the step that makes it. */
+function readCases(state: string, repo: string): Case[] {
+  const file = join(state, "cases.json");
+  if (!isFile(file))
+    throw new Error(`no cases in ${file}; jig eval where cases --repo ${repo} makes them`);
+  const raw = JSON.parse(readFileSync(file, "utf8")) as CaseFile[];
   return raw.map((c) => ({ ...c, gold: new Map(Object.entries(c.gold)) }));
 }
 
@@ -499,6 +502,8 @@ const unquoted = (s: string): string => s.replace(/^(["'])(.*)\1$/, "$2");
  * nothing after it and `- item` lines under it is a list, read as `item, item`.
  */
 function frontmatter(path: string): { meta: Map<string, string>; body: string } {
+  if (!isFile(path))
+    throw new UsageError(`no agent file at ${path}; run takes the path of an agent's .md file`);
   const text = readText(path);
   const seps = [...text.matchAll(/^---\s*$/gm)].slice(0, 2);
   if (seps.length < 2) throw new Error(`${path} has no frontmatter between two --- lines`);
@@ -725,10 +730,13 @@ function warnLeftOut(paths: string[]): void {
 
 export async function cmdRun(a: RunOpts, env: NodeJS.ProcessEnv): Promise<void> {
   const { state } = stateDirOf(a.repo, env);
-  const cases = readCases(state);
-  const premise = a.premise
-    ? (JSON.parse(readFileSync(join(state, "premise.json"), "utf8")) as Premise[])
-    : [];
+  const cases = readCases(state, a.repo);
+  const premiseFile = join(state, "premise.json");
+  if (a.premise && !isFile(premiseFile))
+    throw new Error(
+      `--premise reads ${premiseFile}, which you write; jig eval --help says what it holds`,
+    );
+  const premise = a.premise ? (JSON.parse(readFileSync(premiseFile, "utf8")) as Premise[]) : [];
   const asked: Asked = {
     task: taskOf(a.task, WHERE_TASK, WHERE_FIELDS, ["question"]),
     allow: a.allow ?? [],
@@ -985,7 +993,7 @@ function noteDenied(v: string, denied: string[], note: Note): void {
 export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv, note: Note = warn): string[] {
   const { state } = stateDirOf(a.repo, env);
   const out: string[] = [];
-  const cases = new Map(readCases(state).map((c) => [c.pr, c]));
+  const cases = new Map(readCases(state, a.repo).map((c) => [c.pr, c]));
   const premiseFile = join(state, "premise.json");
   const premise = new Map(
     existsSync(premiseFile)

@@ -1427,3 +1427,29 @@ test("where cases --types any keeps a title of any form", async () => {
     "Fix the change (b)",
   );
 });
+
+test("a step taken before what it reads exists names what is missing and what makes it", async () => {
+  const { root, repo, state, env } = world();
+  const agent = join(root, "explorer.md");
+  writeFileSync(agent, AGENT_MD);
+  const none = new RegExp(
+    `^no cases in ${state}/cases\\.json; jig eval where cases --repo ${repo} makes them$`,
+  );
+  await assert.rejects(jig(["where", "score", "--repo", repo], env), { message: none });
+  await assert.rejects(jig(["where", "run", "--repo", repo, agent], env), { message: none });
+  env.FAKE_PRS = JSON.stringify([
+    { number: 5, title: "fix(b): the change", body: "Fix it.", mergeCommit: { oid: head(repo) } },
+  ]);
+  await jig(["where", "cases", "--repo", repo], env);
+  await assert.rejects(jig(["where", "run", "--repo", repo, agent, "--premise"], env), {
+    message: `--premise reads ${state}/premise.json, which you write; jig eval --help says what it holds`,
+  });
+  await assert.rejects(
+    jig(["where", "run", "--repo", repo, join(root, "nope.md")], env),
+    (e: unknown) =>
+      e instanceof UsageError &&
+      /^no agent file at .*nope\.md; run takes the path of an agent's \.md file$/.test(e.message),
+  );
+  assert.equal(calls(env).length, 0, "and no session was started");
+  assert.deepEqual((await jig(["where", "score", "--repo", repo], env)).out.slice(1), []);
+});
