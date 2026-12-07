@@ -13,10 +13,10 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), "jig-repo-")));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 test("a plain clone, a bare container and a bare clone name the same repository", () => {
-  assert.equal(repoName("/code/invyte/.git"), "invyte");
-  assert.equal(repoName("/code/invyte/.bare"), "invyte");
-  assert.equal(repoName("/srv/invyte.git"), "invyte");
-  assert.equal(repoName("/srv/invyte"), "invyte");
+  assert.equal(repoName("/code/shop/.git"), "shop");
+  assert.equal(repoName("/code/shop/.bare"), "shop");
+  assert.equal(repoName("/srv/shop.git"), "shop");
+  assert.equal(repoName("/srv/shop"), "shop");
 });
 
 test("commonDir is absolute and the same from a worktree as from its repository", () => {

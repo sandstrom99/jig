@@ -127,10 +127,10 @@ function buildRepo(dir: string): string {
 }
 
 const BODY =
-  "[app-12](https://linear.app/team/issue/app-12) · Hosts can cancel an event. Read `lib/events/cancel.dart` first! Tracked in cairn.\n\n" +
+  "[app-12](https://linear.app/team/issue/app-12) · Hosts can cancel an event. Read `lib/events/cancel.dart` first! Tracked in trackr.\n\n" +
   "See [the spec](specs/cancel) for src/api/events.ts and what tools-3 left. It ends here?  Yes.\n\n" +
   "## Testing\n\nnot kept";
-const DROP = String.raw`cairn|\b(app|tools)-[0-9]+|#[0-9]+`;
+const DROP = String.raw`trackr|\b(app|tools)-[0-9]+|#[0-9]+`;
 const EXCLUDE_DEFAULT = String.raw`(\.g\.dart$|\.freezed\.dart$|_generated/|/generated/|\.d\.ts$|\.lock$|lock\.json$|\.snap$|^docs/|^\.claude/|\.md$|\.(png|jpg|svg)$)`;
 
 const AGENT_MD =
@@ -446,7 +446,7 @@ function buildReviewerState(state: string): void {
 
 const PY_OPENING = "Hosts can cancel an event. Read (a file) first!\n\nIt ends here? Yes.";
 const PY_OPENING_NO_DROP =
-  "[app-12](https://linear.app/team/issue/app-12) · Hosts can cancel an event. Read (a file) first! Tracked in cairn.\n\nSee [the spec](specs/cancel) for (a file) and what tools-3 left. It ends here? Yes.";
+  "[app-12](https://linear.app/team/issue/app-12) · Hosts can cancel an event. Read (a file) first! Tracked in trackr.\n\nSee [the spec](specs/cancel) for (a file) and what tools-3 left. It ends here? Yes.";
 const PY_AGENT =
   '{\n "scout": {\n  "description": "finds where a change goes",\n  "effort": "low",\n  "maxTurns": 12,\n  "model": "haiku",\n  "prompt": "You are a scout.\\n\\nAnswer with pointers.",\n  "tools": [\n   "Read",\n   "Grep",\n   "Glob"\n  ]\n }\n}';
 const PY_BARE =

@@ -33,7 +33,7 @@ it belongs, which rung of the ladder it is and what it keeps from its first run;
 
 Update with `git -C ~/.local/share/jig pull --ff-only`. The verbs change at once. The
 skills are a copy Claude Code keeps, refreshed by the reinstall in
-[plugins/jig/README.md](plugins/jig/README.md) or by `agent-kit apply`.
+[plugins/jig/README.md](plugins/jig/README.md).
 
 > [!WARNING]
 > jig is early. Its shape still changes, there are no releases or migrations yet, and a

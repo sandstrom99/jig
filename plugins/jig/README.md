@@ -37,7 +37,7 @@ Claude Code copies the plugin into its own cache, keyed by the version in `plugi
 so a pull in the install updates the verbs at once and the skills not at all while the
 version stays the same: `claude plugin update jig@jig` answers "already at the latest
 version" and keeps the old copy. After every pull, reinstall, which is the only thing that
-copies again; `agent-kit apply` does the same when the copy differs from the install:
+copies again. A setup script of your own can run the same line:
 
 ```bash
 claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig
