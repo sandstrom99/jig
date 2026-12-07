@@ -83,6 +83,12 @@ picked; the headless run and its schedule on day fifteen; the self-measuring log
 that. Every stage was taken when the one before had been done by hand and was about to
 be done again. §12 has the dates and what they were read from.
 
+The table is the ladder as this repository climbs it, in its own paths, since jig is its
+maintainers' toolbox as well as the toolroom. The method anyone takes is the same five
+stages with none of those paths in them: the `start` skill walks them for a tool that
+lives in a person's own repository, written in whatever they build on (§2,
+*Foundations*). §4 lists this repository's own verbs, which any such tool may call.
+
 | Stage | What exists | The step up is taken when |
 |---|---|---|
 | 1 | A skill alone, `plugins/jig/skills/<name>/SKILL.md`, written after the procedure has been done by hand once | a throwaway script would be written a second time |
