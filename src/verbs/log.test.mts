@@ -437,7 +437,58 @@ size            8          36        4.5        4.5          8
     const text = stdout(["fix", "--json", "--by", "findings"], env);
     assert.ok(text.indexOf('"(blank)": {') < text.indexOf('"0": {'), "(blank) is kept before 0");
     const split = JSON.parse(stdout(["fix", "--json", "--split", "2026-10-09"], env));
-    assert.deepEqual(Object.keys(split), ["before 2026-10-09", "since 2026-10-09"]);
+    assert.deepEqual(Object.keys(split), ["before 2026-10-09", "since 2026-10-09", "moved"]);
+    assert.deepEqual(Object.keys(split.moved), [
+      "outcome=done",
+      "outcome=partial",
+      "outcome=failed",
+      "outcome=(blank)",
+      "coders",
+      "findings",
+      "confirmed",
+      "size",
+    ]);
+    const size = split.moved.size;
+    assert.deepEqual([size.n, size.mean, size.diff, size.verdict], [[5, 3], [3, 7], 4, "moved"]);
+  });
+
+  test("--split ends with what moved: each share, mean and ratio through the comparator", () => {
+    const { env } = withFixture();
+    const out = jig(["fix", "--split", "2026-10-09", "--ratio", "confirmed/findings"], env).out;
+    assert.deepEqual(out.slice(out.indexOf("\n== moved, since less before [95% interval]") + 1), [
+      "outcome=done        0.60 → 0.60  +0.00 [-0.54,+0.54]  noise, the shares are equal",
+      "outcome=partial     0.20 → 0.20  +0.00 [-0.54,+0.54]  noise, the shares are equal",
+      "outcome=failed      0.20 → 0.00  -0.20 [-0.70,+0.37]  noise, too small to tell against the 5 rows before, however many follow",
+      "outcome=(blank)     0.00 → 0.20  +0.20 [-0.37,+0.70]  noise, too small to tell against the 5 rows before, however many follow",
+      "coders              1.40 → 1.60  +0.20 [-2.16,+2.56]  noise, too small to tell against the 5 rows before, however many follow",
+      "findings            3.00 → 2.60  -0.40 [-4.66,+3.86]  noise, too small to tell against the 4 rows before, however many follow",
+      "confirmed           1.40 → 2.20  +0.80 [-1.98,+3.58]  noise, too small to tell against the 5 rows before, however many follow",
+      "size                 3.0 → 7.0   +4.0 [+0.1,+7.9]     moved",
+      "confirmed/findings  0.58 → 0.85  +0.26 [-0.46,+0.99]  noise, too small to tell against the 4 rows before, however many follow",
+    ]);
+  });
+
+  test("a split with nothing on one side, or under --show, has nothing that moved", () => {
+    const { env } = withFixture();
+    const moved = (flags: string[]): boolean =>
+      jig(["fix", ...flags], env).out.some((l) => l.includes("== moved"));
+    assert.ok(moved(["--split", "2026-10-09"]));
+    assert.ok(!moved(["--split", "2026-10-01"]));
+    assert.ok(!moved(["--split", "2026-10-09", "--show", "task"]));
+    assert.ok(!moved([]));
+    const all = JSON.parse(stdout(["fix", "--json", "--split", "2026-10-01"], env));
+    assert.deepEqual(all.moved, {});
+  });
+
+  test("two sides with one row each are too few, and a side of one shows no interval", () => {
+    const { env } = fresh();
+    jig(["runs", "schema", "--columns", "date,minutes"], env);
+    jig(["runs", "append", "date=2026-10-01", "minutes=4"], env);
+    jig(["runs", "append", "date=2026-10-02", "minutes=7"], env);
+    assert.deepEqual(jig(["runs", "--split", "2026-10-02"], env).out.slice(-2), [
+      "\n== moved, since less before [95% interval]",
+      "minutes  4.0 → 7.0  +3.0  too few, one row before shows no spread to tell by",
+    ]);
   });
 
   test("a header-only log is rows 0 and nothing else", () => {
@@ -573,12 +624,27 @@ size            3          21        7.0        7.0          8
   },
 ];
 
+/** What `--split` prints after runlog.py's two tables, which had no third block. */
+const MOVED = `
+== moved, since less before [95% interval]
+outcome=done     0.60 → 0.60  +0.00 [-0.54,+0.54]  noise, the shares are equal
+outcome=partial  0.20 → 0.20  +0.00 [-0.54,+0.54]  noise, the shares are equal
+outcome=failed   0.20 → 0.00  -0.20 [-0.70,+0.37]  noise, too small to tell against the 5 rows before, however many follow
+outcome=(blank)  0.00 → 0.20  +0.20 [-0.37,+0.70]  noise, too small to tell against the 5 rows before, however many follow
+coders           1.40 → 1.60  +0.20 [-2.16,+2.56]  noise, too small to tell against the 5 rows before, however many follow
+findings         3.00 → 2.60  -0.40 [-4.66,+3.86]  noise, too small to tell against the 4 rows before, however many follow
+confirmed        1.40 → 2.20  +0.80 [-1.98,+3.58]  noise, too small to tell against the 5 rows before, however many follow
+size              3.0 → 7.0   +4.0 [+0.1,+7.9]     moved
+`;
+
 describe("the tally prints what runlog.py printed", () => {
   for (const { flags, stdout: want, stderr } of GOLDEN) {
     test(`flags: ${flags.join(" ") || "none"}`, () => {
       const { env } = withFixture();
       const r = jig(["fix", ...flags], env);
-      assert.equal(r.out.map((l) => `${l}\n`).join(""), want);
+      // The script's text to the byte, and under a split the comparator's block after it.
+      const then = flags.includes("--split") ? MOVED : "";
+      assert.equal(r.out.map((l) => `${l}\n`).join(""), want + then);
       assert.equal(r.err.map((l) => `${l}\n`).join(""), stderr);
     });
   }

@@ -101,11 +101,14 @@ jig fires ~/.local/state/jig/fires/<branch> --baseline ~/.local/state/jig/fires/
   is put down to the measure: a throwaway copy of the plugin outside the checkout, the
   case given a `context.scaffold_script` and more turns, run with `--scaffold`.
 - **A drop is an interval wholly below zero** on *fired when it should*, or wholly
-  above it on *fired when it should not*. One that holds zero is noise. The interval
-  is over a skill's six phrases and cannot leave zero until three of them move, so a
-  change aimed at one or two is read per phrase: which are gone from *not as its case
-  says*. Paste both blocks into the pull request. A description is never tuned until a
-  phrase passes: a phrase that fails is a finding, and it stays.
+  above it on *fired when it should not*. One that holds zero is noise, and under the
+  block `jig fires` names each difference it does not tell with the phrases it would
+  take. The interval is Student's t over a skill's phrases. Six cannot leave zero until
+  four of them move, and the four that should not fire are under the six anything is
+  told from, so a change aimed at one or two phrases, and every misfire, is read per
+  phrase: which are gone from *not as its case says*. Paste both blocks into the pull
+  request. A description is never tuned until a phrase passes: a phrase that fails is a
+  finding, and it stays.
 - **Leave `--tag` out when the change moves a line between skills.** `retro`, `audit`,
   `impact-recap` and `start` each hold a near-miss that is a sibling's job.
 - **A new phrase is a new directory**: copy a neighbour's `case.yaml`. Add one when a
@@ -139,10 +142,19 @@ and none of the machine's rules, skills or plugins, which the run's init record 
 and it leaves no transcript. `XDG_STATE_HOME` points at a throwaway, and Bash is allowed
 for `jig` and `git` alone, where a command holding `$VAR` or `$(…)` is refused. How many
 runs an arm gets is written down before the first run is read, beside the rule a run is
-counted by. Two runs an arm show that a change moved something and cannot rank two
-wordings: on 2026-12-07 two runs of one retro text made 8 and 5 of the eleven calls the
-trial counted, and two runs of another made 8 and 11, a spread as wide as the gap between
-the wordings under test. So a wording is not changed again on the strength of two runs.
+counted by.
+
+The counts of two arms go to `jig compare`, which says how much the number moved, whether
+that is a move or noise, and how many more runs would tell. Run one arm twice first: the
+same version against itself is the noise a change has to clear. Four runs an arm is the
+least it puts a word to, so two an arm cannot rank two wordings. On 2026-12-07 two runs of
+one retro text made 8 and 5 of the eleven calls the trial counted and two runs of another 8
+and 11: `too few`, +3.0 [-24.0,+30.0], and about ten runs an arm to tell a difference that
+size. Two runs of `main`, 11 and 11, against all ten changed runs read `noise`, -4.4
+[-14.6,+5.8]: two runs that agree are not a certainty. So a wording is not changed again on
+the strength of two runs, and a difference kept as the best of several tries is measured
+again on runs that did not pick it. Why it reads the way it does is `docs/design.md` §3,
+*Whether a number moved*.
 
 ## The ladder
 

@@ -40,7 +40,9 @@ jigs.
 4. **Improve.** The edit is made, and a row says where it landed, or that it was left.
    A change to an agent is measured with `jig eval` before it lands, and a change to a
    skill's description with the skill's fire cases. The next retro measures each landed
-   edit's number on both sides of its landing and records whether it held.
+   edit's number on both sides of its landing, and the comparator says how much it
+   moved, whether that is a move or noise, and how many more runs it would take to tell
+   (§3, *Whether a number moved*).
 5. **Ship.** A machine pulls the install, and every session on it has the new tool.
 
 Nothing in the loop is a person typing a number from memory. Every figure a retro shows
@@ -67,11 +69,12 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Foundations | Where a tool lives and what it is built on are its owner's. `start` names the homes by role, a product's repository, a machine's configuration, the person's own toolbox, and takes which repository fills each from the rules the person's sessions load. What the code is written in and which machines it runs on come from the home's own standards, then from those rules, and `start` asks only for what neither says; the answer goes in the plan. The Language row above binds this repository's source and nobody's tool. jig keeps no file of the answers, since the person's rules are already the place every session of theirs reads (§11) |
 | Reports | What a skill hands the person is the result in plain words: the few things worth doing, each with the reason it costs something and the one change. The method's own vocabulary, rule numbers, rungs, a row-by-row table, stays in the session's working notes and goes to the person only when asked. The person decides from the report; they are never asked to read the skill to decode it |
 | Feedback | Feedback on how a jig skill reported, asked or worked is an edit to that skill here, by pull request, the same turn, never a note in one machine's memory: the person works from several machines and a memory steers one, while the plugin steers every session on every machine. From someone who does not maintain jig it is an issue here, saying which skill, what was asked and what the session did, opened on their word. The same holds for a tool a retro or an audit found wanting: the edit lands where the tool lives, the way that repository says work lands. A skill told the same thing twice was not edited the first time |
-| Proposed edits | An edit a retro or an audit proposes is a prediction, that a number will move, and it is recorded as one, in the `edits` log (§5), before the person answers: the edit in the report's words, the number, and how the number is counted. What became of it is a later row, taken with where it landed or left with the person's reason, and the next look at the same tool counts each landed edit's number on both sides of its landing and writes whether it held. Before this the loop closed in a pull request body and in the next session's search for it: an edit nobody took left no trace, so the next look could propose it again, and nothing counted how much of the method's own advice held. Where that has been counted it is low (§12), which is the reason to count. The record is a run log the skills write with `jig log edits append`, so no verb, no file and no setting comes with it, and a person meets it as one line of the next report |
+| Proposed edits | An edit a retro or an audit proposes is a prediction, that a number will move, and it is recorded as one, in the `edits` log (§5), before the person answers: the edit in the report's words, the number, and how the number is counted. What became of it is a later row, taken with where it landed or left with the person's reason, and the next look at the same tool counts each landed edit's number on both sides of its landing and writes what the comparator said of them: `held` or `not-held` with the difference and its interval, or no verdict yet and how many more runs one would take (§3, *Whether a number moved*). Before this the loop closed in a pull request body and in the next session's search for it: an edit nobody took left no trace, so the next look could propose it again, and nothing counted how much of the method's own advice held. Where that has been counted it is low (§12), which is the reason to count. The record is a run log the skills write with `jig log edits append`, so no verb, no file and no setting comes with it, and a person meets it as one line of the next report |
 | Orchestration | Not jig's. How a person runs agents on a task, which skill leads and which agents it hands the work to, is their way of working and lives in their own configuration. jig gives it the record (`jig log <name>`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
 | Examples | What a skill or a `--help` shows either runs as written on any account or is plainly the reader's own. A literal name is one every account has: a command, an agent kind or a tool call of the harness's own, a skill of this plugin, the `edits` log, the columns `start` gives a first log. Everything else stands in angle brackets, and none names a tool of the author's. The calls that fit one tool, which columns it reads against each other and which agent kinds are its phases, live with that tool, in the part of its definition that names its record. The retro looks for them there, `grep -n 'jig '` on the definition, and runs them first. Until 2026-12-07 the retro skill ended in such a list for one tool of the author's, text every other person's retro loaded and could not use. What the move was counted to cost that one tool is in §12 |
 | Dependency direction | Down only. A skill calls `jig …`. Code knows no skill, no model, no project and no tracker. What is one person's or one repository's, a path, a tracker, a budget, reaches a verb as a flag and sits in the skill under *In this repository* |
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
+| Comparison | Two sets of numbers from any measure, jig's or a person's own, are compared in one place: the comparator in `src/lib/stats.mts`, reached as `jig compare` and through every verb that sets two sides against each other, `jig log --split`, `jig eval … score --baseline` and `jig fires --baseline`. It gives three answers, how much the number moved with its 95% interval, `moved`, `noise` or `too few`, and how many more runs would tell, and it gives a difference and never a grade: what a thing scores says little, and what a change did to the score can be checked. Nothing here calls a number moved on two figures read side by side. One rule goes with it, and is said wherever a person is about to compare: the same version is run again first, since what two sets from one version differ by is the noise a change has to clear (§3, *Whether a number moved*) |
 | Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. No other project of the author's by name either: a neighbour is named by what it is, a product, a machine's configuration, a tracker, so the text reads the same for someone who has none of them, and the one place a source is cited by name is §12, where a reader can open it. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
 | Tracker | None named here. A machine that tracks jig's own work does so through its own rules |
 | Versions | `0.1.0` everywhere, no releases, no tags, no migrations yet. `git pull --ff-only` in the install is the update, of the verbs and of the skills, and a breaking change says so in its pull request. The plugin's version plays no part in it: Claude Code reads the plugin from the install's folder, so nothing is bumped and nothing is reinstalled for a changed skill to reach a session (§7) |
@@ -222,14 +225,17 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
   little and another phrase adds a lot. A skill has six phrases that should fire and
   four that should not, which makes one phrase 17 points of its rate, so a rate alone
   is coarse and the reading is the comparison. `jig fires --baseline` pairs two
-  results by phrase and prints the mean difference with its 95% bootstrap interval, as
+  results by phrase and prints the mean difference with its 95% interval, as
   `jig eval … score --baseline` does, and a drop is an interval wholly below zero. The
   same skills measured twice on Haiku gave 54 and then 55 of 90, with no skill's
   interval off zero. One description with its sentence of phrasings cut, half its
-  words, fell from 18 of 18 to 10 of 18 on Sonnet, -0.44 [-0.83,-0.11]. An interval
-  over six phrases leaves zero only once three of them move, so a change aimed at one
-  or two is read per phrase: two of `start`'s went from 0 of 3 to 3 of 3 and the
-  interval read +0.33 [+0.00,+0.67].
+  words, fell from 18 of 18 to 10 of 18 on Sonnet: two phrases lost whole and one two
+  runs of three. It was printed -0.44 [-0.83,-0.11] and called a drop, on an interval
+  that claimed more than six phrases carry. Read as pairs are now it is -0.44
+  [-0.97,+0.08], noise, and about 13 phrases would tell a difference that size
+  (*Whether a number moved*). An interval over six phrases leaves zero only once four
+  of them move, so a change aimed at one or two is read per phrase: two of `start`'s
+  went from 0 of 3 to 3 of 3 and the interval reads +0.33 [-0.21,+0.88].
 - **The model is a flag of the runner, recorded in the row, and two results are
   compared on one model.** On the same phrases reach rose with the model: 54 of 90 on
   Haiku, 83 of 90 on Sonnet, 30 of 30 on Fable at one run a phrase, and no near-miss
@@ -266,6 +272,125 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
 A phrase that fails stays. A description is changed for a reason and then measured; it
 is never tuned until every phrase passes, which would fit it to fifty sentences.
 
+### Whether a number moved
+
+Every measure here ends in two sets of numbers: one from before a change and one from
+after it, or one from each of two versions. Until 2026-12-07 two verbs compared them
+with an interval and everything else was two figures read side by side: a log split by
+date, the arms of a trial counted by hand, the verdict of a recorded edit. One
+comparator reads them all now, `src/lib/stats.mts`, and `jig compare` hands it any two
+sets, a product's own checks as readily as a column of a log. Each decision below rests
+on the simulations and the trial of that day (§12).
+
+- **Three answers, always the same three.** How much it moved: the second set's mean
+  less the first's, with a 95% interval. Whether that is a move: `moved` when the
+  interval leaves zero, `noise` when it holds it. And how many more runs it would take:
+  the sizes at which a difference of the size seen, on the spread seen, would read
+  `moved` 4 times in 5. The third turns "it cannot be told" into the next thing to run,
+  and it is what two figures read by eye never gave.
+- **`too few` is a verdict of its own.** Two sets that can be dealt between their sides
+  in fewer than 40 ways cannot put the one deal seen below 1 in 20 both ways, whatever
+  they read, and neither can fewer than six pairs, whose signs fall 64 ways. So 2
+  against 2, 3 against 3 and 2 against 7 are told so, and four a side is the least that
+  tells anything. The floor asks nothing of the shape of the numbers, which an interval
+  does. One number a side shows no spread at all, so there no size is named from it:
+  the line says so, and gives that least.
+- **Two loose sets are read with Student's t on Welch's standard error, at the smaller
+  side's count less one degrees of freedom.** The first reading took the degrees of
+  freedom from Satterthwaite's estimate, the usual Welch test, and failed the mark set
+  for it: on simulated bell-shaped sets with no difference it read `moved` 8.8% of the
+  time at 2 against 8 and 12.6% at 2 against 30. A small side that happens to agree
+  with itself lends the whole its false certainty, and many rows before a change with
+  few since is the shape of every log split soon after one. The smaller side's count is
+  the careful choice of the textbooks: simulated, it never read a false `moved` more
+  than 1 time in 20, at any of seventeen pairs of sizes and three ratios of spread. Its price
+  is a wider interval at small even sizes, which held a planted difference 98% of the
+  time at four a side for the 95% it claims. Erring toward `noise` costs runs; erring
+  toward `moved` keeps an edit that did nothing.
+- **Two sets of nothing but 0 and 1 are shares, and are read as shares**: Newcombe's
+  interval for a difference, from Wilson's score interval of each side with the
+  continuity correction. Read as means, four rows that all say yes show no spread, and
+  at 30 rows against 4 a false `moved` came 25% of the time. A product's checks pass or
+  fail and a log's outcome is a share, so this is the common case and not the odd one.
+  With the correction a false `moved` came 4.2% of the time at most; without it, up to
+  8.4%.
+- **Pairs are read with Student's t on their differences, at pairs less one degrees of
+  freedom.** `jig eval … score --baseline` and `jig fires --baseline` pair by case and
+  by phrase. They used to print a percentile bootstrap of the differences, which is
+  narrower than it claims when pairs are few: on simulated bell-shaped pairs with no
+  difference it read `moved` 14% of the time at 6 pairs and 10% at 10, the sizes it is
+  used at. A tool that calls noise a change one time in seven is what the comparator is
+  there to end, so pairs got an interval that holds its 95%. Held to marks written
+  before its first result, the t reading held a planted difference 94.7% to 95.7% of
+  the time on bell-shaped pairs from 6 to 50 and read a false `moved` 4.5% to 5.5%; on
+  shares of three runs, the shape of a fire case, a false `moved` 0.8% at 6 pairs and
+  4.7% at 50. No interval holds a difference its pairs do not show: when a change
+  breaks 3 phrases in 10, six phrases hold no broken one 12 times in 100, and the
+  interval held the true mean 88% of the time at 6 pairs and 95% at 50. Its worst is
+  differences that take two values only, every pair +1 or -1, which no share and no
+  yes-or-no gives: 12% at seven pairs.
+- **What that changed on record, and what it did not.** The differences and every table
+  the two verbs print are what they were; the ends of each interval moved, and the
+  header lost the word bootstrap. On the kept fire results no interval that left zero
+  holds it now. The one recorded drop of a description, printed -0.44 [-0.83,-0.11],
+  reads -0.44 [-0.97,+0.08]: noise. Six phrases leave zero once four of them move
+  alike, where it was three, so six phrases a skill will often answer `noise` with the
+  phrases it would take, and a skill worth telling a change on may want more phrases. A
+  row already in a log on a machine is a record and stays as it was written.
+- **What the two verbs gained is the third answer, and the floor.** Under a difference
+  its interval does not tell, each says the cases or the phrases at which one that size
+  would be told, six at the least, and `too few` under six. One case or one phrase
+  shows no spread: its difference is printed with no interval, and no size is named
+  from it. In `jig fires` an end of an interval past what a share can move is cut at 1.
+- **The size it names is for the difference seen.** From a set large enough to be the
+  truth, 80% to 89% of simulated draws at the size named read `moved`. But a difference
+  seen in a handful of runs that read `noise` is mostly noise itself, and larger than
+  the true one: pilots of four a side, on a true difference a fifth of the spread,
+  named a median of 59 a side where 395 were needed. So the size is the least worth
+  running next and not a budget, and the help says so. For pairs it is the first number
+  of pairs at which the same rule holds on the spread of their differences.
+- **Run the same version again first.** What two sets from one version differ by is
+  what the measure does on its own, and no interval from a handful of runs knows that
+  as well as the measure run twice. A `moved` between them means the measure drifts,
+  and no comparison on it holds yet. For a log the same check is a split at a date
+  where nothing changed. The rule is said where a person about to compare stands:
+  `jig compare --help`, `jig log --help` beside `--split`, the retro skill before a
+  verdict, and `AGENTS.md` before a trial.
+- **`jig log <name> --split D` ends with what moved**: each outcome's share, each
+  numeric column's mean and each `--ratio`, since the day less before it. Only the side
+  since can still take rows, so the rows still needed are counted for that side, and a
+  side before that no number since could make up for is called that. A ratio of sums
+  is read through each row's pull on it. The two tables above the block are what they
+  were, byte for byte, and `--bars` and `--show` print no block. Each line is read on
+  its own at 1 in 20, so of twenty lines about one reads `moved` on a log where nothing
+  changed. A number named before the split was read stands, as a recorded edit's is;
+  one found by looking down the block is measured again.
+- **A verdict in the `edits` log is the comparator's.** `held` or `not-held` when it
+  reads `moved`, by the direction, with the difference and its interval in `now` as
+  printed, so a later reader can run the same split and check it. `noise` or `too few`
+  is no verdict yet, and the report says how many more runs one would take. No column
+  was added for it: a log already declared on a machine keeps its header (§5).
+- **What it cannot see.** That the two sets differ in nothing but the change: a log
+  split by date sets two stretches of time against each other, with whatever else
+  changed between them. That a difference was not picked as the best of several tries,
+  which reads larger than it is, so the one kept is measured again on runs that did not
+  pick it. Numbers with a long tail, as costs and tokens have, at lopsided sizes:
+  simulated at 50 against 10, a false `moved` 7% of the time. And whether a model that
+  judges two answers side by side is steadier than one that grades each alone, which
+  the comparator neither needs nor settles.
+- **What it said of the trial that asked for it.** The trial of 2026-12-07 counted, of
+  eleven calls, two runs an arm (§12), and was read by eye as: the change moved
+  something, and two runs an arm cannot rank two wordings. Every pair of two-run arms
+  reads `too few`, which is the second half said by arithmetic. The first half it does
+  not grant: `main`'s 11 and 11 against all ten changed runs read `noise`, -4.4
+  [-14.6,+5.8], with about one more run of `main` wanted to tell a difference that
+  size. Counted out, 4 of the 66 ways to deal those twelve runs two and ten are as far
+  apart as the one seen, 1 in 16. The reading first tried called it `moved`, -4.4
+  [-6.2,-2.6], on the certainty of two runs that agreed. What it does tell is one the
+  eye did not claim: with the two waves of each arm put together, four runs with the
+  calls in the tool's own text against four with the calls nowhere read `moved`, -3.2
+  [-6.4,-0.1], at the edge, where 6 of the 70 deals are as far apart.
+
 ---
 
 ## 4. The verbs
@@ -280,7 +405,7 @@ the header is complete, and `--json` the line under the table states once.
 |---|---|---|---|
 | `jig doctor [--fix]` | is this install healthy: Node, the install clone and whether it is behind its origin's `main`, the bin link, PATH, the state directory, the plugin and whether Claude Code reads it from the install; `--fix` runs the command each failing row names, top row first, which is the setup of a new machine and the update of an old one (§7) | the machine, and origin through `git ls-remote` | nothing; with `--fix`, the bin link, the pull and the plugin's registration |
 | `jig log <name> append k=v …` | one run's row, under the log's own header | the log's header | one row |
-| `jig log <name> [--by] [--where] [--ratio] [--split] [--show]` | tally a run log: counts, means, medians, a split by date, a ratio of two columns | the log | nothing |
+| `jig log <name> [--by] [--where] [--ratio] [--split] [--show]` | tally a run log: counts, means, medians, a ratio of two columns, and a split by date that ends with what moved across it, through the comparator (§3, *Whether a number moved*) | the log | nothing |
 | `jig log <name> schema [--columns]` | the log's columns; with `--columns`, declare or extend them, append-only | the log | the header |
 | `jig log <name> import <file>` | bring an existing TSV in, padding rows written under an older, shorter header | a file | the log |
 | `jig log` | every log, with its row count and period | the state directory | nothing |
@@ -292,11 +417,13 @@ the header is complete, and `--json` the line under the table states once.
 | `jig eval where \| review cases \| run \| score \| clean` | measure an agent file at one of two jobs, variant against variant, on a repository's merged changes: `where` a change would be made, against the files and lines the merge changed, and `review`, by whether a planted fault is caught (§3, *The two jobs the eval knows*) | a repository, `gh`, `claude -p` | the eval's state directory |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA]` | lines of code in a tracked tree, by area and by language, as the panels `jig draw bars` draws: generated code left out, vendored code counted apart, tests counted in each area, `--files` for the lines per file of one area; the size signal of §3, for the audit's reading of a tool's shape. Areas come from a map on the machine, `~/.config/jig/loc/<repo>.json`, never from the repository | a repository, `cloc` | nothing |
 | `jig fires <result> [--baseline RESULT] [--rows]` | how often each skill fired when it should and when it should not, counted per skill from a plugin's fire cases (§3); `--baseline` for the paired difference against another result with its interval, `--rows` for the rows of the `fires` log | a result of `claude plugin eval` | nothing |
+| `jig compare --before N… --after N… [--paired]` | whether a number moved between two sets from any measure: how much, with its 95% interval, `moved`, `noise` or `too few`, and how many more runs would tell (§3, *Whether a number moved*). Two files, or `-` for stdin, in place of the flags; `--paired` when each number has a partner in the other set | two sets of numbers | nothing |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
 renders what it is handed and is not a read verb, so it has none. `eval` and `loc` are
 round two and the rest is round one; `doctor` with the lib was the first commit. `fires`
-came with the first measure of the plugin's own skills.
+came with the first measure of the plugin's own skills, and `compare` when a trial's
+arms had been counted and set side by side by hand.
 
 ### What is not a verb
 
@@ -318,6 +445,10 @@ came with the first measure of the plugin's own skills.
   became of it, is rows of a run log, `edits`, and `jig log` already appends, filters and
   tallies those. A `jig edits` would be `jig log` under a second name, with a schema of
   its own to keep true.
+- **A comparison of its own in each verb.** A verb that sets two sides against each
+  other hands them to the comparator in the lib and prints its answer. `jig compare` is
+  the same function for numbers no verb of jig's produced, which is why it takes
+  nothing but the numbers.
 
 ---
 
@@ -366,8 +497,10 @@ skill that wrote the row; `id` a short name of the edit in two or three words, t
 on every row about it. `status` runs `proposed`, then `taken` or `left`, then `held` or
 `not-held`. A `proposed` row carries the edit, how its number is counted (`measure`)
 and what the number was (`was`); a `taken` row where it landed; a `left` row the
-person's reason, in `note`; a verdict the number on each side of the landing, `was` and
-`now`, counted by the look that wrote it. An audit's edit has a fact where a retro's
+person's reason, in `note`; a verdict the number before the landing in `was` and, in
+`now`, the number since with the difference and its interval as the comparator printed
+them, so a later reader can run the same split and check the word against it. An
+audit's edit has a fact where a retro's
 has a number, what will be true of the tool and what is true today. An edit nobody
 answered stays `proposed`, which is a trace too. A first look at a tool finds no row,
 so what it checks is the claim of the change that last touched the definition, and
@@ -404,7 +537,7 @@ src/
     format.mts               numbers printed as Python prints them, so a port diffs clean against the script it replaces
     text.mts                 text split, stripped and read as Python does it: splitLines, words, strip, int, float
     transcripts.mts          Claude Code's transcripts: where they are, how a record is read; the one module that knows
-    stats.mts                the paired difference's bootstrap interval, which `eval` and `fires` both print
+    stats.mts                the comparator: two sets of numbers in, the difference, its interval, a verdict and the runs still needed out; `compare`, `log`, `eval` and `fires` print from it
   verbs/
     index.mts                VERBS, the registry main.mts dispatches on, and header(name)
     <name>.mts               one verb; <name>.test.mts beside it
@@ -570,6 +703,22 @@ The rules the code under `src/` follows. Each has a file that shows it.
   brings their own questions and answers (§3, *The two jobs the eval knows*). Not taken
   on 2026-12-07: nobody had asked to measure a third job, and a measure built before its
   first use is a guess about what a case and a score are.
+- **A loop that proposes and keeps on its own.** The comparator says whether a number
+  moved; a person keeps the edit or does not. A loop that tries a change, compares and
+  keeps the winner is one more thing choosing among many tries, and the best of many
+  reads better than it is. It also needs a measure nobody is tempted to fit, which no
+  measure here has been shown to be.
+- **One interval for everything.** Loose sets, shares and pairs are read three ways
+  (§3, *Whether a number moved*), each for the shape it has. A single method for all
+  three would be simpler to state, and would take four yeses of four for a certainty
+  or throw away what measuring a case twice is for.
+- **An exact reading of pairs by their signs.** Counting the ways the signs of the
+  differences could have fallen never reads a false `moved` more than 1 time in 20 on
+  any shape that is even about zero, the two-valued one included. At six pairs its
+  range is the smallest and the largest of the six differences, so it tells nothing
+  until all six move one way; past twenty pairs it cannot be counted out and needs a
+  second method; and nobody can check it against a table. Student's t passes the marks
+  on the shapes jig's measures give, and the shape it fails on is said in the help.
 - **A runner of jig's own for skills.** `claude plugin eval` already starts the isolated
   session, grades on the tool call and prices the run, and it is the harness's own, so
   it follows the harness when the way skills are listed changes. jig reads its result
@@ -668,6 +817,55 @@ the three is needed to use jig.
   made and ranks nothing. On a copy of the author's own eval state, `score` for both jobs
   printed the same tables before and after, byte for byte, the review table with the
   scripts' one count given as `--calls`, and asked the judge nothing.
+- The comparator of §3 was simulated on 2026-12-07, seeded, 4000 comparisons a cell,
+  with the marks it had to meet written down before the first result was read. Loose
+  sets, on the reading first tried (Satterthwaite's degrees of freedom): bell-shaped,
+  the interval held a planted difference 95.0% to 96.5% of the time at even sizes from
+  3 a side to 50 and 91.1% at 2 against 8, and with nothing planted read `moved` 8.8%
+  of the time at 2 against 8 and 6.4% at 30 against 4, over the 6% allowed; yes or no
+  at 30 against 4, 25.4%. On the reading kept: bell-shaped, 95.5% to 100% held and a
+  false `moved` 4.4% at most; counts out of eleven, 5.4% at most; a long tail
+  (lognormal), 4.6% at most but 7.2% at 50 against 10; shares in thirds, 5.4% at most
+  but 8.1% at 30 against 4; yes or no, 4.2% at most, and 8.4% before the continuity
+  correction. The mark for the interval was 93% to 97% on bell-shaped sets at every
+  size, and the reading kept is over it at six a side and under, 98.0% at four: it
+  fails that mark on the side that costs runs. Pairs, on the bootstrap `eval` and
+  `fires` printed until then: bell-shaped, held 86.2%, 89.9%, 93.4% and 94.3% at 6, 10,
+  24 and 50 pairs, a false `moved` 14.1%, 10.2%, 6.8% and 5.5%; shares of three runs,
+  held 80.5%, 88.5%, 93.0% and 94.1%, a false `moved` 4.8%, 3.5%, 6.5% and 6.4%. Pairs
+  on the reading kept, Student's t on the differences, with marks of its own written
+  before its first result, at 6, 7, 8, 10, 11, 24 and 50 pairs: bell-shaped, held 94.7%
+  to 95.7% and a false `moved` 4.5% to 5.5%, inside the marks of 93% to 97% and 6%;
+  shares of three runs, a false `moved` 0.8%, 1.3%, 1.6%, 2.5%, 2.7%, 4.2% and 4.7%,
+  inside the 6%, and with 3 phrases in 10 broken held 88.0%, 88.4%, 91.7%, 92.3%, 91.9%,
+  94.2% and 95.1%. Beside the marks, a false `moved`: yes or no a case, 5.5% at most;
+  shares of three with every phrase at a half, 6.6% at most, at eight pairs; a long
+  tail, 3.7% at most; two-valued differences, 12.4% at seven pairs, 6.7% at eight and at
+  twenty-four, as worked by hand before the run. At the number of pairs named from
+  differences holding the true spread, 79.9% to 83.3% read `moved`; from pilots of six
+  pairs the median named was 26, 56, 45 and 63 where 18, 52, 34 and 73 were needed. The
+  phrases of the one recorded drop are not kept: of the eight ways to lose 8 runs over
+  six phrases of three, only two lost whole and one losing two prints -0.44
+  [-0.83,-0.11] on the old interval, in any order of the phrases. On four kept
+  comparisons of fire results, 40 intervals, the one that left zero still does, and 12
+  are wider. Runs still needed: at the
+  size named from sets holding the true spread, 79.8% to 88.9% of draws read `moved`
+  for the 80% claimed; from pilots of 4 and of 10 a side the median size named was 28
+  and 48 for a true 30, and 59 and 157 for a true 395. A second count of 20000 a cell
+  over seventeen pairs of sizes and three ratios of spread put the false `moved` of the
+  reading kept at 4.9% at most on bell-shaped sets, and that of the first at 12.6%. The
+  trial counts are those of the examples trial above, eleven calls counted two runs an
+  arm, with one pair that entry leaves out, a second two runs with the calls nowhere
+  that made five and four; what the comparator says of them is in §3. The interval for shares is method 11 of Newcombe,
+  *Interval estimation for the difference between independent proportions* (Statistics
+  in Medicine, 1998). Two papers read that day say why this is worth a verb: Miller,
+  *Adding Error Bars to Evals* (arXiv 2411.00640), which recommends "the paired version
+  of the standard error estimate wherever practicable" and power analysis to tell
+  whether an eval can test a hypothesis at all; and Bjarnason, Silva and Monperrus, *On
+  Randomness in Agentic Evals* (arXiv 2602.07150, third version), where single runs of
+  coding agents on one benchmark varied by 2.2 to 6.0 percentage points, so that
+  "reported improvements of 2--3 percentage points may reflect evaluation noise". The
+  scripts and their output are kept on the machine that ran them.
 - The size signal of §3 is the `loc` skill of the machine-configuration repository,
   whose script `jig loc` ported on 2026-10-27 with its JSON held equal to the script's;
   the skill names the verb since. The signals and the agent questions were set down the

@@ -23,7 +23,7 @@ one thing that works, and what changed in it last.>
 2. *<number>* …
 3. *<number>* …
 
-_Held since last time: <each edit the record says landed> → <held or not: the number then, the number now>._
+_Held since last time: <each edit the record says landed> → <held or not, with the difference and its interval; or not told yet, and how many more runs would tell>._
 _What the record can't show: <the column or marker to add, one line>._
 ```
 
@@ -174,27 +174,59 @@ things on both sides of it:
 jig log <name> --split <date>
 ```
 
+Under its two tables the split says what moved: a line for each outcome's
+share, each numeric column and each `--ratio`, with the difference since
+less before, its 95% interval and one of three words. `moved` is an interval
+that leaves zero. `noise` is one that holds it, and the line says how many
+more rows would tell a difference that size, or that it is too small to tell
+against the rows before, however many follow: then waiting settles nothing,
+and the report says so. `too few` is two sides too small to tell anything,
+whatever they read. Quote the line. A number is never called moved on two
+figures read side by side. Each line is read on its own at 1 in 20, so of
+twenty lines about one reads `moved` on a log where nothing changed: a
+`moved` on a number nobody named before the split was read is a place to
+look again, not a finding.
+
+Split first at an earlier date where nothing changed. What reads `moved`
+there is the log's own drift, and a move of that size at the real date is
+not the change's.
+
 For the sessions, run `jig sessions --since <date>`, and `--since` with
-`--until` for the same number of days before it, with the same marks. A
-window of a handful of runs proves little; say how many runs each side holds.
-A number that did not move is a finding too.
+`--until` for the same number of days before it, with the same marks. Each
+side prints a row per session; hand the number of each session, never the
+two averages, to the comparator:
+
+```bash
+jig compare --before <the number of each session before> \
+  --after <the number of each session since>
+```
+
+It answers the same three things, and `jig compare --help` says how each is
+read. A number that did not move is a finding too.
 
 An edit the record says landed, and that has no verdict yet, has a split of
 its own: the day it landed, read from where its `landed` points, and its own
-number, counted the way its `measure` says on each side. An audit's edit has
-a fact where a retro's has a number: say whether it is true now. An edit
-still `proposed`, or `taken` with no `landed`, is looked for in the
-definition's history before it is called unmade. Each verdict is a row, and
-the *Held since last time* line is written from those rows:
+number, counted the way its `measure` says on each side and read off the
+split's line for it, or from `jig compare` when it is counted per session.
+That number was named before the split was read, so its line stands however
+many others the block holds.
+An audit's edit has a fact where a retro's has a number: say whether it is
+true now. An edit still `proposed`, or `taken` with no `landed`, is looked
+for in the definition's history before it is called unmade. Each verdict is
+a row, and the *Held since last time* line is written from those rows:
 
 ```bash
 jig log edits append date=<today> subject=<name> source=retro id=<the edit's id> \
-  status=held was='<the number before it landed>' now='<the number since>'
+  status=held was='<the number before it landed>' \
+  now='<the number since, then the difference and its interval as printed>'
 ```
 
-`held` when the number moved the way the edit said it would, `not-held` when
-it did not. Too few runs since to say is no row: the line says so, and the
-next look measures it.
+`held` when the comparator reads `moved` the way the edit said the number
+would go, `not-held` when it reads `moved` the other way, or `noise` with an
+interval so close round zero that no move inside it would have been worth
+the edit. Any other `noise`, and every `too few`, is no row: the line gives
+the difference, its interval and how many more runs would tell, and the next
+look measures it again.
 
 ## 4. Pick the three
 

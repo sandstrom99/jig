@@ -274,21 +274,44 @@ describe("--baseline", () => {
     assert.deepEqual(err, []);
     assert.deepEqual(out.slice(out.findIndex((l) => l.startsWith("paired against"))), [
       "paired against main by phrase: the share of runs that fired, before → now,",
-      "and the mean difference [95% bootstrap interval]",
+      "and the mean difference [95% interval]",
       "fired when it should",
-      "  audit  2 phrases   83% →   0%  -0.83 [-1.00,-0.67]",
-      "  retro  1 phrases  100% → 100%  +0.00 [+0.00,+0.00]",
+      "  audit  2 phrases   83% →   0%  -0.83 [-1.00,+1.00]",
+      "  retro  1 phrases  100% → 100%  +0.00",
       "fired when it should not",
-      "  audit  1 phrases    0% →   0%  +0.00 [+0.00,+0.00]",
-      "  retro  1 phrases   33% →  33%  +0.00 [+0.00,+0.00]",
+      "  audit  1 phrases    0% →   0%  +0.00",
+      "  retro  1 phrases   33% →  33%  +0.00",
+      "not told from noise",
+      "  audit, fired when it should: 2 phrases, about 6 would tell a difference this size",
     ]);
   });
 
-  test("a difference on every phrase is an interval off zero, and none is an interval at it", () => {
+  test("a difference that is told, or none at all, adds no line under the block", () => {
+    const six = (called: boolean): ReturnType<typeof fireCase>[] =>
+      ["a", "b", "c", "d", "e", "f"].map((slug) => fireCase("audit", slug, "fire", [called]));
+    const { out } = fires([
+      saved("silent", result(six(false))),
+      "--baseline",
+      saved("loud", result(six(true))),
+    ]);
+    assert.deepEqual(out.slice(out.indexOf("fired when it should")), [
+      "fired when it should",
+      "  audit  6 phrases  100% →   0%  -1.00 [-1.00,-1.00]",
+    ]);
+    const same = fires([
+      saved("loud", result(six(true))),
+      "--baseline",
+      saved("loud", result(six(true))),
+    ]);
+    assert.ok(!same.out.includes("not told from noise"));
+  });
+
+  test("two phrases that differ span all a share can move, and one phrase has no interval", () => {
     const c = compare(tally(worse, "worse"), tally(BASE, "main"));
     const audit = c.skills.find((s) => s.skill === "audit")!;
-    assert.ok(audit.should!.high < 0);
-    assert.deepEqual([audit.should_not!.low, audit.should_not!.high], [0, 0]);
+    // Down by 1 and by 2/3: t at one degree of freedom reaches past both ends of a share.
+    assert.deepEqual([audit.should!.low, audit.should!.high], [-1, 1]);
+    assert.deepEqual([audit.should_not!.low, audit.should_not!.high], [null, null]);
     assert.equal(c.unpaired, 0);
   });
 
@@ -304,8 +327,15 @@ describe("--baseline", () => {
     assert.equal(c.unpaired, 4);
     assert.equal(c.skills[0]!.should!.pairs, 1);
     assert.equal(c.skills[0]!.should_not, null);
-    const { err } = fires([saved("now", now), "--baseline", saved("main", BASE)]);
+    const { out, err } = fires([saved("now", now), "--baseline", saved("main", BASE)]);
     assert.deepEqual(err, ["· 4 phrases have no pair in the other result and are left out"]);
+    // One phrase shows no spread: its difference stands alone and no size is named from it.
+    assert.deepEqual(out.slice(out.indexOf("fired when it should")), [
+      "fired when it should",
+      "  audit  1 phrases   67% →   0%  -0.67",
+      "not told from noise",
+      "  audit, fired when it should: 1 phrase shows no spread to size by, and 6 are the least that tell anything",
+    ]);
   });
 
   test("one skill run against a whole baseline pairs all of its phrases and misses none", () => {
@@ -337,7 +367,9 @@ describe("--baseline", () => {
       now: 0,
       diff: -0.8333,
       low: -1,
-      high: -0.6667,
+      high: 1,
+      verdict: "too few",
+      need: 6,
     });
   });
 });
