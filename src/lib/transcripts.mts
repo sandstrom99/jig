@@ -2,6 +2,7 @@
 //
 //   import { candidates, matchNeedles, projectsDir, usageOf } from "../lib/transcripts.mts";
 //   for (const c of candidates([projectsDir()], [], matchNeedles("/orchestrate"), [])) …
+//   for (const c of transcripts([projectsDir()], [])) …
 //
 // Two verbs read them, `jig sessions` and `jig cost`, and a third will. A second harness
 // is a second reader behind the same verbs, never a second set of verbs, so the paths,
@@ -10,7 +11,9 @@
 // output diffs clean against theirs: files in Python's glob order, bytes decoded as UTF-8
 // with replacement, and a transcript's lines split on "\n" alone, because JSON keeps
 // U+2028 and U+0085 raw inside strings; usageOf alone also ends a line at a lone "\r",
-// as the text mode session-cost.py read in did.
+// as the text mode session-cost.py read in did. Both walks hand over one transcript at a
+// time, since a machine's transcripts together run to gigabytes and a caller keeps only
+// what it tallied.
 //
 // No dependencies: a fresh machine has no node_modules, and the verbs still run.
 
@@ -144,31 +147,55 @@ function globProjects(dir: string): string[] {
 export type Candidate = { path: string; raw: Buffer; project: string };
 
 /**
- * Transcripts that could match, judged on raw bytes so only a few get parsed: every
- * `<dir>/<project>/*.jsonl`, sorted per directory, in a project whose name contains one of
- * `projects` when any are given. A file holding an agent needle counts only when it
- * spawned some subagent at all.
+ * Every transcript, one at a time: each `<dir>/<project>/*.jsonl`, sorted per directory,
+ * in a project whose name contains one of `projects` when any are given.
  */
-export function candidates(
-  dirs: string[],
-  projects: string[],
-  needles: Buffer[],
-  agentNeedles: Buffer[],
-): Candidate[] {
-  const found: Candidate[] = [];
-  const subagent = Buffer.from('"subagent_type"');
+export function* transcripts(dirs: string[], projects: string[]): Generator<Candidate> {
   for (const d of dirs) {
     for (const path of globProjects(d).sort(byCodePoint)) {
       const project = basename(dirname(path));
       if (projects.length > 0 && !projects.some((s) => project.includes(s))) continue;
-      const raw = readFileSync(path);
-      let hit = needles.some((n) => raw.includes(n));
-      if (!hit && agentNeedles.length > 0 && raw.includes(subagent))
-        hit = agentNeedles.some((n) => raw.includes(n));
-      if (hit) found.push({ path, raw, project });
+      yield { path, raw: readFileSync(path), project };
     }
   }
-  return found;
+}
+
+/**
+ * The transcripts that could match, judged on raw bytes so only a few get parsed. A file
+ * holding an agent needle counts only when it spawned some subagent at all, and one
+ * holding a skill needle only when it made some Skill call.
+ */
+export function* candidates(
+  dirs: string[],
+  projects: string[],
+  needles: Buffer[],
+  agentNeedles: Buffer[],
+  skillNeedles: Buffer[] = [],
+): Generator<Candidate> {
+  const subagent = Buffer.from('"subagent_type"');
+  const skillCall = Buffer.from('"Skill"');
+  for (const c of transcripts(dirs, projects)) {
+    const has = (needle: Buffer): boolean => c.raw.includes(needle);
+    if (
+      needles.some(has) ||
+      (agentNeedles.length > 0 && has(subagent) && agentNeedles.some(has)) ||
+      (skillNeedles.length > 0 && has(skillCall) && skillNeedles.some(has))
+    )
+      yield c;
+  }
+}
+
+const COMMAND_NAME = /<command-name>(\/[^<]+)<\/command-name>/;
+
+/**
+ * The slash command a person typed in a user turn, as `/name`, or null. `lead` is the
+ * turn's text with its leading whitespace gone: the harness opens such a turn with its
+ * command tags, so a turn that only quotes a tag in prose is not a command. A skill the
+ * harness loaded by itself records its name in the same tags with no slash, and is not one.
+ */
+export function commandOf(lead: string): string | null {
+  if (!lead.startsWith("<command-name>") && !lead.startsWith("<command-message>")) return null;
+  return COMMAND_NAME.exec(lead)?.[1] ?? null;
 }
 
 /** The typed text of a user turn, or null when it carries tool results or no text. */
@@ -205,14 +232,12 @@ export function resultText(block: Record<string, unknown>): string {
   return head(words(s).join(" "), 80);
 }
 
-/** Python `int(s)`, which raises on what it cannot read. */
-function pyInt(s: string): number {
-  const n = int(s);
-  if (n === null) throw new Error(`invalid literal for int() with base 10: '${s}'`);
-  return n;
-}
-
-/** Each `<task-notification>` span in a raw line that names a task and its subagent's tokens. */
+/**
+ * Each `<task-notification>` span in a raw line that names a task and its subagent's
+ * tokens. A span whose tokens are not a number is not one the harness wrote, a session
+ * that quoted the tags or worked on this reader, and is passed over: sessions.py raised
+ * there, which ends a run over every session on one line of one transcript.
+ */
 export function notifications(
   line: string,
 ): { task: string; tool: string | null; tokens: number }[] {
@@ -222,13 +247,9 @@ export function notifications(
     if (i < 0) continue;
     const span = piece.slice(i);
     const task = TASK_ID.exec(span);
-    const tokens = TOKENS.exec(span);
-    if (task && tokens)
-      out.push({
-        task: task[1]!,
-        tool: TOOL_USE_ID.exec(span)?.[1] ?? null,
-        tokens: pyInt(tokens[1]!),
-      });
+    const tokens = int(TOKENS.exec(span)?.[1] ?? "");
+    if (task && tokens !== null)
+      out.push({ task: task[1]!, tool: TOOL_USE_ID.exec(span)?.[1] ?? null, tokens });
   }
   return out;
 }

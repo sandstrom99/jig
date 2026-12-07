@@ -22,6 +22,18 @@ nothing and prints the same commands, to run by hand. One thing is left to you: 
 `path` row still fails, it prints the line that puts `~/.local/bin` on PATH, for your
 shell's startup file.
 
+Then take a first look at your own sessions, before building anything:
+
+```bash
+jig sessions
+```
+
+It reads the transcripts Claude Code already keeps and prints one summary of all of them:
+sessions and active minutes, tool errors by their text, the agents spawned and their
+tokens, the cost Claude Code recorded, and the skills and slash commands that ran, each
+with the sessions it ran in. Pick one of those names to see its sessions row by row:
+`jig sessions --skill NAME`, or `--agent NAME`, or `--match TEXT` for something you typed.
+
 The plugin gives a session five skills, each reached by what you say rather than by its
 name: `retro` measures where a skill, an agent or a tool is slow, expensive or unreliable;
 `impact-recap` writes a short, shareable recap of what an agent or a routine has done and
@@ -67,7 +79,7 @@ file, with its reason.
 |---|---|
 | `jig doctor [--fix] [--json]` | is this install healthy: Node, the install clone and whether it is behind its origin, the bin link, PATH, the state directory, the plugin and whether Claude Code reads it from the install; `--fix` runs the command each failing row prints, which is the setup of a new machine and the update of an old one |
 | `jig log [<name>] [append COL=VALUE…] [schema [--columns a,b]] [import <file>] [--by COL] [--where EXPR] [--ratio A/B] [--split D] [--show COL] [--bars] [--json]` | the run logs: every log with its rows and period; one log tallied; a row appended under its header; its columns declared or extended; an existing TSV imported |
-| `jig sessions --match TEXT [--agent NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, or that spawned an agent kind: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made |
+| `jig sessions [--match TEXT] [--agent NAME] [--skill NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, that spawned an agent kind or that called a skill: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made. With no pick it is the first look: every session as one summary, then the skills called and the slash commands typed, each with its sessions |
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
 | `jig sections <file> [--level N] [--json]` | words per section of a skill or an agent file, as bars input, to set what the text spends against what runs exercise |
 | `jig draw bars [--width N] [--per UNITS] \| tree [--diff]` | the agent's text UI: text bars from panels on stdin, the scale on stderr; a call, file or component tree from indented lines, comments aligned, `--diff` for a `diff` block |
