@@ -1,13 +1,12 @@
-// stats.test.mts: the comparator on sets whose answer can be reasoned out by hand: the
-// bootstrap as it always was, then the truth where the truth is known. How often an
-// interval holds a planted difference over thousands of draws is too slow for the gate;
-// docs/design.md §12 has those counts and the day they were made.
+// stats.test.mts: the comparator on sets whose answer can be reasoned out by hand, the
+// truth where the truth is known. How often an interval holds a planted difference over
+// thousands of draws is too slow for the gate; docs/design.md §12 has those counts and
+// the day they were made.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   type Compared,
-  boot,
   compare,
   comparePaired,
   compareRatio,
@@ -19,30 +18,6 @@ import {
   still,
   tQuantile,
 } from "./stats.mts";
-
-test("differences that are all alike have that mean and an interval of no width", () => {
-  assert.deepEqual(boot([0, 0, 0, 0]), [0, 0, 0]);
-  assert.deepEqual(boot([-0.5, -0.5]), [-0.5, -0.5, -0.5]);
-});
-
-test("the interval holds the mean and stays inside the differences", () => {
-  const deltas = [-1, -1, 0, -1 / 3, 0, -2 / 3];
-  const [mean, low, high] = boot(deltas);
-  assert.ok(Math.abs(mean - -0.5) < 1e-12);
-  assert.ok(low <= mean && mean <= high);
-  assert.ok(low >= -1 && high <= 0);
-});
-
-test("a drop on every case is an interval below zero, and a mixed one spans it", () => {
-  assert.ok(boot([-1, -2 / 3, -1, -1 / 3, -1, -2 / 3])[2] < 0);
-  const [, low, high] = boot([1 / 3, -1 / 3, 0, 1 / 3, -1 / 3, 0]);
-  assert.ok(low < 0 && high > 0);
-});
-
-test("the draws are seeded, so the same differences give the same interval", () => {
-  const deltas = [0.2, -0.1, 0.4, 0, 0.3, -0.2, 0.1];
-  assert.deepEqual(boot(deltas), boot([...deltas]));
-});
 
 /** Twelve numbers with a spread of about 2, and no pattern a test leans on. */
 const TWELVE = [7, 9, 6, 8, 10, 7, 5, 9, 8, 6, 11, 8];
@@ -249,12 +224,43 @@ describe("two sets of yes and no", () => {
 });
 
 describe("pairs", () => {
-  test("the answer is boot's, on the second less the first", () => {
+  test("the interval is Student's t on the differences, at pairs less one", () => {
+    // Differences 1 to 6: mean 3.5, variance 3.5, and t at five degrees is 2.5706.
+    const c = comparePaired([10, 20, 30, 40, 50, 60], [11, 22, 33, 44, 55, 66]);
+    const reach = tQuantile(0.975, 5) * Math.sqrt(3.5 / 6);
+    assert.ok(near(c.diff, 3.5) && near(c.low!, 3.5 - reach) && near(c.high!, 3.5 + reach));
+    assert.ok(Math.abs(reach - 1.9633) < 1e-4);
+    assert.deepEqual([c.paired, c.n, c.verdict], [true, [6, 6], "moved"]);
+  });
+
+  test("the order of the pairs changes nothing", () => {
     const before = [0.2, 0.9, 0.4, 1, 0.3, 0.8, 0.5];
     const after = [0.4, 0.8, 0.8, 1, 0.6, 0.6, 0.6];
-    const c = comparePaired(before, after);
-    assert.deepEqual([c.diff, c.low, c.high], boot(after.map((x, i) => x - before[i]!)));
-    assert.deepEqual([c.paired, c.n], [true, [7, 7]]);
+    const [c, r] = [
+      comparePaired(before, after),
+      comparePaired([...before].reverse(), [...after].reverse()),
+    ];
+    assert.ok(near(c.low!, r.low!) && near(c.high!, r.high!));
+    assert.ok(c.low! < c.diff && c.diff < c.high!);
+  });
+
+  test("of six phrases, three that drop read noise and four read moved", () => {
+    const six = [1, 1, 1, 1, 1, 1];
+    assert.equal(comparePaired(six, [0, 0, 0, 1, 1, 1]).verdict, "noise");
+    assert.equal(comparePaired(six, [0, 0, 0, 0, 1, 1]).verdict, "moved");
+    // Two lost whole and one lost two runs of three: the interval holds zero.
+    const drop = comparePaired(six, [0, 0, 1 / 3, 1, 1, 1]);
+    assert.equal(interval(drop), "-0.44 [-0.97,+0.08]");
+    assert.deepEqual([drop.verdict, drop.need], ["noise", [13, 13]]);
+  });
+
+  test("one pair shows no spread: no interval, and no size named from it", () => {
+    const c = comparePaired([5], [7]);
+    assert.deepEqual([c.verdict, c.low, c.high, c.need], ["too few", null, null, null]);
+    assert.equal(
+      still(c),
+      "; one pair shows no spread to size by, and 6 pairs are the least that tell anything",
+    );
   });
 
   test("every pair moved alike is an interval of no width, and moved", () => {
@@ -271,8 +277,11 @@ describe("pairs", () => {
     const before = [1, 1, 1, 1, 1, 1];
     const c = comparePaired(before, [1, 1, 0, 1, 1, 1]);
     assert.equal(c.verdict, "noise");
-    // Differences of mean -1/6 and variance 1/6: 7.849 × 6 pairs, rounded up.
-    assert.deepEqual(c.need, [48, 48]);
+    // Differences of mean -1/6 and variance 1/6: the first number of pairs that is six
+    // times the square of t's two quantiles at that many less one, 8.17 at 49 degrees.
+    assert.deepEqual(c.need, [50, 50]);
+    assert.ok((tQuantile(0.975, 49) + tQuantile(0.8, 49)) ** 2 * 6 <= 50);
+    assert.ok((tQuantile(0.975, 48) + tQuantile(0.8, 48)) ** 2 * 6 > 49);
   });
 
   test("two sizes, or none, are refused", () => {
@@ -336,7 +345,7 @@ describe("the answer in words", () => {
     );
     assert.equal(
       of(comparePaired([1, 1, 1, 1, 1, 1], [1, 1, 0, 1, 1, 1])),
-      "noise  -0.17 [-0.50,+0.00]; about 48 pairs would tell a difference this size, 42 more",
+      "noise  -0.17 [-0.60,+0.26]; about 50 pairs would tell a difference this size, 44 more",
     );
     // A side already past the size that tells stays as it is, and only the other is named.
     assert.equal(

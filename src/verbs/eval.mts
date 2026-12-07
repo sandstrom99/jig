@@ -107,11 +107,12 @@
 // "<tool name> <compact JSON of its input>" for each call the agent itself made, the
 // string `jig sessions --count` tests, and its column is the mean per run.
 //
-// --baseline adds each other variant's paired difference with a 95% bootstrap interval;
-// an interval that spans zero is noise. Under a variant with a difference the interval
-// does not tell comes one more line: the cases at which a difference that size would be
-// told, and `too few` under six cases, where none can be (`jig compare --help`). `clean`
-// removes the checkouts and keeps cases, plants and runs. Pointers are checked against a
+// --baseline adds each other variant's paired difference with its 95% interval, Student's
+// t on the differences case by case; an interval that spans zero is noise, and one case
+// shows no spread and gets none. Under a variant with a difference the interval does not
+// tell comes one more line: the cases at which a difference that size would be told, and
+// `too few` under six cases, where none can be (`jig compare --help`). `clean` removes
+// the checkouts and keeps cases, plants and runs. Pointers are checked against a
 // checkout, so `where score` after a `clean` reads 0 until `run` has made them again,
 // which asks nothing twice. What `score` could not read, and what a session was refused,
 // it says on stderr.
@@ -150,7 +151,7 @@ import { type JsonOpts, toJson } from "../lib/json.mts";
 import { stateDir } from "../lib/paths.mts";
 import { commonDir, repoName } from "../lib/repo.mts";
 import { pool, run as runAsync, runSync } from "../lib/proc.mts";
-import { comparePaired } from "../lib/stats.mts";
+import { PAIRS_FLOOR, comparePaired } from "../lib/stats.mts";
 import { int, splitLines, strip, words } from "../lib/text.mts";
 
 export const name = "eval";
@@ -937,7 +938,7 @@ function paired<K, R extends Record<string, unknown>>(
   baseline: string,
   keys: (keyof R & string)[],
 ): string[] {
-  const out = [`\npaired against ${baseline}, mean difference [95% bootstrap interval]:`];
+  const out = [`\npaired against ${baseline}, mean difference [95% interval]:`];
   const base = rows.get(baseline)!;
   for (const [v, row] of rows) {
     if (v === baseline) continue;
@@ -952,7 +953,10 @@ function paired<K, R extends Record<string, unknown>>(
     });
     const parts = keys.map((k, i) => {
       const c = told[i]!;
-      return `${k} ${signed(c.diff)} [${signed(c.low!)},${signed(c.high!)}]`;
+      // One case shows no spread, so its difference stands without an interval.
+      const range =
+        c.low === null || c.high === null ? "" : ` [${signed(c.low)},${signed(c.high)}]`;
+      return `${k} ${signed(c.diff)}${range}`;
     });
     out.push(`  ${v}: ${parts.join("  ")}`);
     const open = keys.flatMap((k, i) => {
@@ -961,9 +965,12 @@ function paired<K, R extends Record<string, unknown>>(
     });
     if (open.length > 0) {
       const verdict = told.find((c) => c.verdict !== "moved")!.verdict;
-      const cases = both.length === 1 ? "1 case" : `${both.length} cases`;
       out.push(
-        `    ${verdict} at ${cases}; cases that would tell a difference this size: ${open.join("  ")}`,
+        `    ${verdict} at ${both.length} cases; cases that would tell a difference this size: ${open.join("  ")}`,
+      );
+    } else if (both.length === 1 && told.some((c) => c.diff !== 0)) {
+      out.push(
+        `    too few at 1 case; one case shows no spread to size by, and ${PAIRS_FLOOR} are the least that tell anything`,
       );
     }
   }

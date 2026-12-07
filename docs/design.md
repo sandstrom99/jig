@@ -225,14 +225,17 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
   little and another phrase adds a lot. A skill has six phrases that should fire and
   four that should not, which makes one phrase 17 points of its rate, so a rate alone
   is coarse and the reading is the comparison. `jig fires --baseline` pairs two
-  results by phrase and prints the mean difference with its 95% bootstrap interval, as
+  results by phrase and prints the mean difference with its 95% interval, as
   `jig eval … score --baseline` does, and a drop is an interval wholly below zero. The
   same skills measured twice on Haiku gave 54 and then 55 of 90, with no skill's
   interval off zero. One description with its sentence of phrasings cut, half its
-  words, fell from 18 of 18 to 10 of 18 on Sonnet, -0.44 [-0.83,-0.11]. An interval
-  over six phrases leaves zero only once three of them move, so a change aimed at one
-  or two is read per phrase: two of `start`'s went from 0 of 3 to 3 of 3 and the
-  interval read +0.33 [+0.00,+0.67].
+  words, fell from 18 of 18 to 10 of 18 on Sonnet: two phrases lost whole and one two
+  runs of three. It was printed -0.44 [-0.83,-0.11] and called a drop, on an interval
+  that claimed more than six phrases carry. Read as pairs are now it is -0.44
+  [-0.97,+0.08], noise, and about 13 phrases would tell a difference that size
+  (*Whether a number moved*). An interval over six phrases leaves zero only once four
+  of them move, so a change aimed at one or two is read per phrase: two of `start`'s
+  went from 0 of 3 to 3 of 3 and the interval reads +0.33 [-0.21,+0.88].
 - **The model is a flag of the runner, recorded in the row, and two results are
   compared on one model.** On the same phrases reach rose with the model: 54 of 90 on
   Haiku, 83 of 90 on Sonnet, 30 of 30 on Fable at one run a phrase, and no near-miss
@@ -311,27 +314,41 @@ on the simulations and the trial of that day (§12).
   fail and a log's outcome is a share, so this is the common case and not the odd one.
   With the correction a false `moved` came 4.2% of the time at most; without it, up to
   8.4%.
-- **Pairs keep the bootstrap they had.** `jig eval … score --baseline` and
-  `jig fires --baseline` pair by case and by phrase, and print the percentile bootstrap
-  of the differences they always printed, to the byte: every interval on record was
-  read with it, and so was the rule that a skill's six phrases leave zero once three of
-  them move. It is narrower than it claims when pairs are few. On simulated bell-shaped
-  pairs it held the truth 86% of the time at 6 pairs, 90% at 10, 93% at 24 and 94% at
-  50, and read a false `moved` 14% of the time at 6; on shares of three runs, the shape
-  of a fire case, 80% and 5% at 6. So a paired `moved` over six to ten cases is a lead,
-  read beside the lines per case. An interval that held its 95% there would turn the
-  one recorded drop of a description, -0.44 [-0.83,-0.11], to noise. That is a decision
-  about the fire measure, and it was not taken with this one.
+- **Pairs are read with Student's t on their differences, at pairs less one degrees of
+  freedom.** `jig eval … score --baseline` and `jig fires --baseline` pair by case and
+  by phrase. They used to print a percentile bootstrap of the differences, which is
+  narrower than it claims when pairs are few: on simulated bell-shaped pairs with no
+  difference it read `moved` 14% of the time at 6 pairs and 10% at 10, the sizes it is
+  used at. A tool that calls noise a change one time in seven is what the comparator is
+  there to end, so pairs got an interval that holds its 95%. Held to marks written
+  before its first result, the t reading held a planted difference 94.7% to 95.7% of
+  the time on bell-shaped pairs from 6 to 50 and read a false `moved` 4.5% to 5.5%; on
+  shares of three runs, the shape of a fire case, a false `moved` 0.8% at 6 pairs and
+  4.7% at 50. No interval holds a difference its pairs do not show: when a change
+  breaks 3 phrases in 10, six phrases hold no broken one 12 times in 100, and the
+  interval held the true mean 88% of the time at 6 pairs and 95% at 50. Its worst is
+  differences that take two values only, every pair +1 or -1, which no share and no
+  yes-or-no gives: 12% at seven pairs.
+- **What that changed on record, and what it did not.** The differences and every table
+  the two verbs print are what they were; the ends of each interval moved, and the
+  header lost the word bootstrap. On the kept fire results no interval that left zero
+  holds it now. The one recorded drop of a description, printed -0.44 [-0.83,-0.11],
+  reads -0.44 [-0.97,+0.08]: noise. Six phrases leave zero once four of them move
+  alike, where it was three, so six phrases a skill will often answer `noise` with the
+  phrases it would take, and a skill worth telling a change on may want more phrases. A
+  row already in a log on a machine is a record and stays as it was written.
 - **What the two verbs gained is the third answer, and the floor.** Under a difference
   its interval does not tell, each says the cases or the phrases at which one that size
-  would be told, six at the least, and `too few` under six. No line they printed before
-  is changed.
+  would be told, six at the least, and `too few` under six. One case or one phrase
+  shows no spread: its difference is printed with no interval, and no size is named
+  from it. In `jig fires` an end of an interval past what a share can move is cut at 1.
 - **The size it names is for the difference seen.** From a set large enough to be the
   truth, 80% to 89% of simulated draws at the size named read `moved`. But a difference
   seen in a handful of runs that read `noise` is mostly noise itself, and larger than
   the true one: pilots of four a side, on a true difference a fifth of the spread,
   named a median of 59 a side where 395 were needed. So the size is the least worth
-  running next and not a budget, and the help says so.
+  running next and not a budget, and the help says so. For pairs it is the first number
+  of pairs at which the same rule holds on the spread of their differences.
 - **Run the same version again first.** What two sets from one version differ by is
   what the measure does on its own, and no interval from a handful of runs knows that
   as well as the measure run twice. A `moved` between them means the measure drifts,
@@ -692,9 +709,16 @@ The rules the code under `src/` follows. Each has a file that shows it.
   reads better than it is. It also needs a measure nobody is tempted to fit, which no
   measure here has been shown to be.
 - **One interval for everything.** Loose sets, shares and pairs are read three ways
-  (§3, *Whether a number moved*), each for the shape it has, and the paired one is the
-  bootstrap two verbs already printed. A single method for all three would be simpler
-  to state and would change every interval on record.
+  (§3, *Whether a number moved*), each for the shape it has. A single method for all
+  three would be simpler to state, and would take four yeses of four for a certainty
+  or throw away what measuring a case twice is for.
+- **An exact reading of pairs by their signs.** Counting the ways the signs of the
+  differences could have fallen never reads a false `moved` more than 1 time in 20 on
+  any shape that is even about zero, the two-valued one included. At six pairs its
+  range is the smallest and the largest of the six differences, so it tells nothing
+  until all six move one way; past twenty pairs it cannot be counted out and needs a
+  second method; and nobody can check it against a table. Student's t passes the marks
+  on the shapes jig's measures give, and the shape it fails on is said in the help.
 - **A runner of jig's own for skills.** `claude plugin eval` already starts the isolated
   session, grades on the tool call and prices the run, and it is the harness's own, so
   it follows the harness when the way skills are listed changes. jig reads its result
@@ -805,10 +829,26 @@ the three is needed to use jig.
   but 8.1% at 30 against 4; yes or no, 4.2% at most, and 8.4% before the continuity
   correction. The mark for the interval was 93% to 97% on bell-shaped sets at every
   size, and the reading kept is over it at six a side and under, 98.0% at four: it
-  fails that mark on the side that costs runs. Pairs, the interval `eval` and `fires`
-  print: bell-shaped, held 86.2%, 89.9%, 93.4% and 94.3% at 6, 10, 24 and 50 pairs, a
-  false `moved` 14.1%, 10.2%, 6.8% and 5.5%; shares of three runs, held 80.5%, 88.5%,
-  93.0% and 94.1%, a false `moved` 4.8%, 3.5%, 6.5% and 6.4%. Runs still needed: at the
+  fails that mark on the side that costs runs. Pairs, on the bootstrap `eval` and
+  `fires` printed until then: bell-shaped, held 86.2%, 89.9%, 93.4% and 94.3% at 6, 10,
+  24 and 50 pairs, a false `moved` 14.1%, 10.2%, 6.8% and 5.5%; shares of three runs,
+  held 80.5%, 88.5%, 93.0% and 94.1%, a false `moved` 4.8%, 3.5%, 6.5% and 6.4%. Pairs
+  on the reading kept, Student's t on the differences, with marks of its own written
+  before its first result, at 6, 7, 8, 10, 11, 24 and 50 pairs: bell-shaped, held 94.7%
+  to 95.7% and a false `moved` 4.5% to 5.5%, inside the marks of 93% to 97% and 6%;
+  shares of three runs, a false `moved` 0.8%, 1.3%, 1.6%, 2.5%, 2.7%, 4.2% and 4.7%,
+  inside the 6%, and with 3 phrases in 10 broken held 88.0%, 88.4%, 91.7%, 92.3%, 91.9%,
+  94.2% and 95.1%. Beside the marks, a false `moved`: yes or no a case, 5.5% at most;
+  shares of three with every phrase at a half, 6.6% at most, at eight pairs; a long
+  tail, 3.7% at most; two-valued differences, 12.4% at seven pairs, 6.7% at eight and at
+  twenty-four, as worked by hand before the run. At the number of pairs named from
+  differences holding the true spread, 79.9% to 83.3% read `moved`; from pilots of six
+  pairs the median named was 26, 56, 45 and 63 where 18, 52, 34 and 73 were needed. The
+  phrases of the one recorded drop are not kept: of the eight ways to lose 8 runs over
+  six phrases of three, only two lost whole and one losing two prints -0.44
+  [-0.83,-0.11] on the old interval, in any order of the phrases. On four kept
+  comparisons of fire results, 40 intervals, the one that left zero still does, and 12
+  are wider. Runs still needed: at the
   size named from sets holding the true spread, 79.8% to 88.9% of draws read `moved`
   for the 80% claimed; from pilots of 4 and of 10 a side the median size named was 28
   and 48 for a true 30, and 59 and 157 for a true 395. A second count of 20000 a cell

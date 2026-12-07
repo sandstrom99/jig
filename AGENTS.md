@@ -103,10 +103,12 @@ jig fires ~/.local/state/jig/fires/<branch> --baseline ~/.local/state/jig/fires/
 - **A drop is an interval wholly below zero** on *fired when it should*, or wholly
   above it on *fired when it should not*. One that holds zero is noise, and under the
   block `jig fires` names each difference it does not tell with the phrases it would
-  take. The interval is over a skill's six phrases and cannot leave zero until three of
-  them move, so a change aimed at one or two is read per phrase: which are gone from
-  *not as its case says*. Paste both blocks into the pull request. A description is
-  never tuned until a phrase passes: a phrase that fails is a finding, and it stays.
+  take. The interval is Student's t over a skill's phrases. Six cannot leave zero until
+  four of them move, and the four that should not fire are under the six anything is
+  told from, so a change aimed at one or two phrases, and every misfire, is read per
+  phrase: which are gone from *not as its case says*. Paste both blocks into the pull
+  request. A description is never tuned until a phrase passes: a phrase that fails is a
+  finding, and it stays.
 - **Leave `--tag` out when the change moves a line between skills.** `retro`, `audit`,
   `impact-recap` and `start` each hold a near-miss that is a sibling's job.
 - **A new phrase is a new directory**: copy a neighbour's `case.yaml`. Add one when a

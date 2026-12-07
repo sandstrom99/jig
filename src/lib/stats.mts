@@ -12,11 +12,10 @@
 // side's count less one degrees of freedom: the choice that never reads a false move more
 // than 1 time in 20 on bell-shaped draws, whatever the two sizes and spreads. Two sets of
 // nothing but 0 and 1 are shares, and are read with Newcombe's score interval, which does
-// not take four yeses out of four for a certainty. Pairs are read with a percentile
-// bootstrap of their differences, 5000 resamples from a seeded generator, so the same
-// pairs give the same interval on every run. It is the interval `jig eval` and `jig fires`
-// have printed from the start, and it is narrower than it claims when pairs are few;
-// docs/design.md §3 has how often each held the truth when simulated.
+// not take four yeses out of four for a certainty. Pairs are read with Student's t on
+// their differences, at pairs less one degrees of freedom. docs/design.md §3 has how
+// often each held the truth when simulated, and what the bootstrap pairs were read with
+// before did not hold.
 //
 // `too few` is a verdict of its own. Two sets that could be dealt between their sides in
 // fewer than 40 ways, or fewer than 6 pairs, cannot put the one deal seen below 1 in 20
@@ -24,41 +23,13 @@
 // read. `need` is the sizes at which a difference of the size seen, on the spread seen,
 // would read `moved` 4 times in 5, and never below that floor.
 //
-// `boot` was here first, moved from `jig eval` when `jig fires` compared two results the
-// same way. The rest came when a log split by date, two arms of a trial and the verdict
-// of a recorded edit were still being compared by eye.
+// The paired reading was here first, for `jig eval` and `jig fires`. The rest came when
+// a log split by date, two arms of a trial and the verdict of a recorded edit were still
+// being compared by eye.
 //
 // No dependencies: a fresh machine has no node_modules, and the verbs still run.
 
 import { fixed, mean, sum } from "./format.mts";
-
-/** Mulberry32: a small seeded generator, so an interval is the same on every run. */
-function seeded(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * The mean of `deltas` and its 95% bootstrap interval from 5000 resamples. The scripts
- * `jig eval` ports drew with Python's seeded Mersenne Twister, whose exact draws are not
- * reproduced here: the mean is the same, the interval's ends are a resample of their own.
- */
-export function boot(deltas: number[]): [number, number, number] {
-  const rand = seeded(1);
-  const n = deltas.length;
-  const means: number[] = [];
-  for (let i = 0; i < 5000; i++) {
-    const draw = deltas.map(() => deltas[Math.floor(rand() * n)]!);
-    means.push(sum(draw) / n);
-  }
-  means.sort((x, y) => x - y);
-  return [sum(deltas) / n, means[125]!, means[4875]!];
-}
 
 /** The normal quantiles the two-sided 95% and the 4-in-5 rest on. */
 const Z_INTERVAL = 1.959963984540054;
@@ -173,7 +144,7 @@ export type Compared = {
   mean: [number, number];
   /** After less before. */
   diff: number;
-  /** The 95% interval of `diff`, null when a side holds one number and so shows no spread. */
+  /** The 95% interval of `diff`, null when a side holds one number, or the pairs are one, and so shows no spread. */
   low: number | null;
   high: number | null;
   verdict: Verdict;
@@ -190,6 +161,25 @@ const variance = (xs: number[], m: number): number =>
 
 /** No trial runs past this many a side, so a need beyond it is no need at all. */
 const REACH = 10_000_000;
+
+/**
+ * The first size past `from` that `tells`, or null when none within reach does. More runs
+ * only ever narrow an interval, so it is found by doubling and then by halving.
+ */
+function firstToTell(from: number, tells: (size: number) => boolean): number | null {
+  let short = from;
+  let long = Math.max(short, 1) * 2;
+  while (!tells(long)) {
+    if (long >= REACH) return null;
+    [short, long] = [long, long * 2];
+  }
+  while (long - short > 1) {
+    const mid = Math.floor((short + long) / 2);
+    if (tells(mid)) long = mid;
+    else short = mid;
+  }
+  return long;
+}
 
 /** One loose side: its size, its mean or ratio, its variance, and whether it is all 0 and 1. */
 type Side = { n: number; value: number; variance: number; share?: boolean };
@@ -270,19 +260,8 @@ function loose(before: Side, after: Side, grow: Grow): Compared {
     const clear = Math.abs(diff) - (1 / m1 + 1 / m2) / 2;
     return clear > 0 && (Z_INTERVAL + Z_POWER) ** 2 * spread <= clear * clear;
   };
-  // More runs only ever narrow the interval, so the first size that tells is found by halving.
-  let short = grow === "after" ? n2 : Math.min(n1, n2);
-  let long = Math.max(short, 1) * 2;
-  while (!tells(long)) {
-    if (long >= REACH) return { ...base, need: null };
-    [short, long] = [long, long * 2];
-  }
-  while (long - short > 1) {
-    const mid = Math.floor((short + long) / 2);
-    if (tells(mid)) long = mid;
-    else short = mid;
-  }
-  return { ...base, need: sizes(long) };
+  const size = firstToTell(grow === "after" ? n2 : Math.min(n1, n2), tells);
+  return { ...base, need: size === null ? null : sizes(size) };
 }
 
 /**
@@ -322,14 +301,21 @@ export function compareRatio(
 
 /**
  * One pair per case, `before[i]` and `after[i]` the same case measured twice: the mean
- * of the differences and the bootstrap interval `boot` gives them.
+ * of the differences and Student's t interval round it, at pairs less one degrees of
+ * freedom.
  */
 export function comparePaired(before: number[], after: number[]): Compared {
   const n = before.length;
   if (n === 0 || n !== after.length) throw new Error("pairs want two sets of one size, not empty");
   const deltas = after.map((x, i) => x - before[i]!);
-  const [diff, low, high] = boot(deltas);
-  const off = low > 0 || high < 0;
+  const diff = sum(deltas) / n;
+  const spread = variance(deltas, diff);
+  let [low, high]: [number | null, number | null] = [null, null];
+  if (n >= 2) {
+    const reach = spread === 0 ? 0 : tQuantile(0.975, n - 1) * Math.sqrt(spread / n);
+    [low, high] = [diff - reach, diff + reach];
+  }
+  const off = low !== null && high !== null && (low > 0 || high < 0);
   const verdict: Verdict = n < PAIRS_FLOOR ? "too few" : off ? "moved" : "noise";
   const base = {
     paired: true,
@@ -343,11 +329,16 @@ export function comparePaired(before: number[], after: number[]): Compared {
   };
   if (verdict === "moved") return { ...base, need: [n, n] };
   if (diff === 0) return { ...base, need: null };
-  const spread = n < 2 ? 0 : variance(deltas, diff);
-  const told = Math.ceil(((Z_INTERVAL + Z_POWER) ** 2 * spread) / (diff * diff));
-  // Pairs that read noise have not told it, whatever the spread says they should have.
-  const pairs = Math.max(PAIRS_FLOOR, n + 1, told);
-  return { ...base, need: pairs > REACH ? null : [pairs, pairs] };
+  // One pair shows no spread of differences, and a size named from none would be made up.
+  if (n < 2) return { ...base, need: null };
+  const tells = (pairs: number): boolean => {
+    if (pairs < PAIRS_FLOOR) return false;
+    if (spread === 0) return true;
+    const df = pairs - 1;
+    return ((tQuantile(0.975, df) + tQuantile(0.8, df)) ** 2 * spread) / pairs <= diff * diff;
+  };
+  const pairs = firstToTell(n, tells);
+  return { ...base, need: pairs === null ? null : [pairs, pairs] };
 }
 
 /**
@@ -398,6 +389,8 @@ export function still(c: Compared, runs = "run"): string {
   const unit = c.paired ? "pair" : runs;
   if (c.diff === 0)
     return `; the ${c.share ? "shares" : "means"} are equal, so no number of ${unit}s tells them apart`;
+  if (c.paired && c.n[0] < 2)
+    return `; one pair shows no spread to size by, and ${PAIRS_FLOOR} pairs are the least that tell anything`;
   if (!c.paired && c.n[0] < 2 && c.n[1] < 2)
     return `; neither side shows a spread to size by, and ${SIDE_FLOOR} a side is the least that tells anything`;
   const extra = more(c);

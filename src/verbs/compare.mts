@@ -53,9 +53,12 @@
 // --paired says each number has a partner in the other set, the same case measured twice:
 // lines that open with a label, `<label> <number>`, pair by label, a label's numbers
 // averaged first and a label only one set has left out and counted on stderr; bare
-// numbers pair by position. Pairs are read by resampling their differences, the interval
-// `jig eval` and `jig fires` print. It is narrower than it claims when pairs are few: on
-// simulated pairs with no difference it read `moved` 14 times in 100 at six pairs.
+// numbers pair by position. Pairs are read with Student's t on their differences, at
+// pairs less one degrees of freedom, the interval `jig eval` and `jig fires` print. On
+// simulated bell-shaped pairs with no difference it read `moved` 5 times in 100 at every
+// number of pairs from six to fifty, and on shares of three runs fewer. Differences that
+// take two values only, every pair +1 or -1, are the worst it meets: 12 times in 100 at
+// seven pairs. One pair shows no spread, so it gets no interval and no size.
 //
 // It exists because two verbs compared with an interval and everything else, a log split
 // by date, the arms of a trial counted by hand, the verdict of a recorded edit, was two

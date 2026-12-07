@@ -192,12 +192,20 @@ describe("--paired", () => {
     assert.deepEqual(r.out, [
       "before   pairs 6   mean 1.00",
       "after    pairs 6   mean 0.83",
-      "noise    -0.17 [-0.50,+0.00]; about 48 pairs would tell a difference this size, 42 more",
+      "noise    -0.17 [-0.60,+0.26]; about 50 pairs would tell a difference this size, 44 more",
     ]);
     assert.throws(
       () => pairs(typed(["1", "2"], "before"), typed(["1"], "after")),
       /one size, not 2 and 1/,
     );
+  });
+
+  test("one pair has no interval, and no size is named from it", () => {
+    assert.deepEqual(jig(["--before", "5", "--after", "7", "--paired"]).out, [
+      "before   pairs 1   mean 5.0",
+      "after    pairs 1   mean 7.0",
+      "too few  +2.0; one pair shows no spread to size by, and 6 pairs are the least that tell anything",
+    ]);
   });
 
   test("the same numbers read loose and read as pairs are two answers", () => {

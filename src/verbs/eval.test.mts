@@ -696,14 +696,13 @@ describe("score prints what the scripts printed", () => {
     const r = (await reviewerCmdScore({ repo, baseline: "base", calls: KB }, env))
       .join("\n")
       .split("\n");
-    // The tables are the scripts' to the byte; the bootstrap draws are not Python's, so
-    // only the means, which are, are held to theirs.
+    // The tables are the scripts' to the byte, and so are the means. The intervals are
+    // the comparator's, Student's t on the differences, where the scripts resampled.
     assert.deepEqual(e.slice(0, 3), PY_EXPLORER_SCORE.slice(0, 3));
-    assert.equal(e[4], "paired against before, mean difference [95% bootstrap interval]:");
-    const iv = String.raw`[+-]\d\.\d\d \[[+-]\d\.\d\d,[+-]\d\.\d\d\]`;
-    assert.match(
-      e[5]!,
-      new RegExp(`^  after: fF \\+0\\.37 \\[.*  fP \\+0\\.42 .*  fR ${iv}  main ${iv}  lR ${iv}$`),
+    assert.equal(e[4], "paired against before, mean difference [95% interval]:");
+    assert.equal(
+      e[5],
+      "  after: fF +0.37 [-0.64,+1.37]  fP +0.42 [-0.64,+1.48]  fR +0.00 [+0.00,+0.00]  main +0.00 [+0.00,+0.00]  lR +0.00 [+0.00,+0.00]",
     );
     // Two cases tell nothing, so the comparator's line says how many would; a key whose
     // difference is zero has nothing to tell and is not on it.
@@ -713,14 +712,12 @@ describe("score prints what the scripts printed", () => {
     );
     assert.deepEqual(e.slice(7), PY_EXPLORER_SCORE.slice(3));
     assert.deepEqual(r.slice(0, 9), PY_REVIEWER_SCORE.slice(0, 9));
-    assert.match(
-      r[10]!,
-      /^  broken: found -1\.00 \[.*\]  other -1\.00 \[.*\]  cost -1\.50 \[.*\]$/,
-    );
+    // One case shows no spread: the difference stands alone, and no size is named from it.
+    assert.equal(r[10], "  broken: found -1.00  other -1.00  cost -1.50");
     const still =
-      "    too few at 1 case; cases that would tell a difference this size: found 6  other 6  cost 6";
+      "    too few at 1 case; one case shows no spread to size by, and 6 are the least that tell anything";
     assert.equal(r[11], still);
-    assert.match(r[12]!, /^  cand: found -1\.00 \[.*\]  other -1\.00 \[.*\]  cost -1\.10 \[.*\]$/);
+    assert.equal(r[12], "  cand: found -1.00  other -1.00  cost -1.10");
     assert.equal(r[13], still);
     assert.deepEqual(r.slice(14), PY_REVIEWER_SCORE.slice(8));
   });
