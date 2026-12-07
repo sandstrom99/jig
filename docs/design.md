@@ -156,7 +156,9 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
   load the install's copy. jig adds no runner of its own (§11).
 - **A case is one phrase and one check on the Skill tool call**, never on what the
   session wrote: `plugins/jig/evals/fires/<skill>/<case>/case.yaml`, whose grader asks
-  for the call or, with `max: 0`, for its absence. A phrase that should fire is
+  for the call or, with `max: 0`, for its absence. The runner takes cases only from
+  below the plugin directory, so they ship with the plugin, a few hundred bytes a
+  phrase, and a session loads none of them. A phrase that should fire is
   rewritten from a session that called the skill, with no private name left in it, or
   reworded from a phrasing the description claims. One that should not is a near-miss,
   the skill's word with another job or the job of a sibling skill, since a phrase about
@@ -182,11 +184,20 @@ the description changes. Each decision below rests on the runs of 2026-12-07 (§
   from Sonnet and 10 of 18 from Haiku left Fable at 6 of 6. This repository proves on
   Sonnet, about three cents a run and four dollars for all fifty phrases; Haiku is a
   first look for a quarter of a dollar.
-- **What it cannot see.** A run starts in an empty directory, so a phrase that leans on
-  what the person has open finds nothing there: the two `start` phrases rewritten from
-  real sessions never fired on Sonnet, and both fired on Fable in their one run. The
-  person's other skills, which compete for the same phrases, are absent. And whether a
-  skill, once reached, does good work is another measure.
+- **The count is a verb of its own, `jig fires`.** It is not a kind of `jig eval`, which
+  takes a repository and gold from merged changes; this reads a result another tool
+  wrote. And its table is not left to `jig log`. A trial is read before it is a record,
+  and a log only grows, so reading one there would keep every abandoned edit in what a
+  retro reads. A log gives one ratio over the rows it matched and none per group. And
+  the phrases that went the other way are per phrase, where the rows are per skill.
+- **What it cannot see.** The runner loads jig's plugin beside the harness's own skills
+  and nothing of the person's, so a rate is how well a description is reached for on
+  its own. It does not show a jig skill losing a phrase to a person's other skills, or
+  to a rule of theirs that says how such a request is handled. A run also starts in an
+  empty directory, so a phrase that leans on what the person has open finds nothing
+  there: the two `start` phrases rewritten from real sessions never fired on Sonnet,
+  and both fired on Fable in their one run. And whether a skill, once reached, does
+  good work is another measure.
 
 A phrase that fails stays. A description is changed for a reason and then measured; it
 is never tuned until every phrase passes, which would fit it to fifty sentences.

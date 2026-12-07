@@ -78,7 +78,9 @@ A skill is reached by its description and nothing else, so a change to one is me
 before it merges. Each skill's phrases, the ones that should reach it and the near-misses
 that should not, are cases under `plugins/jig/evals/fires/<skill>/`. `claude plugin eval`
 runs each in a fresh session that loads the plugin directory it is given and nothing else
-of the machine's, and `jig fires` counts the result per skill.
+of the machine's, and `jig fires` counts the result per skill. The rate is a description's
+reach on its own: a skill losing a phrase to a person's other skills or rules does not
+show in it.
 
 ```bash
 claude plugin eval plugins/jig --tag <skill> --model sonnet --ablation none --threshold 0 \
