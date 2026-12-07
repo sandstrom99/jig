@@ -235,7 +235,7 @@ the header is complete, and `--json` the line under the table states once.
 | `jig log <name> schema [--columns]` | the log's columns; with `--columns`, declare or extend them, append-only | the log | the header |
 | `jig log <name> import <file>` | bring an existing TSV in, padding rows written under an older, shorter header | a file | the log |
 | `jig log` | every log, with its row count and period | the state directory | nothing |
-| `jig sessions --match … [--mark] [--grep] [--count] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, with active minutes by phase, tool errors, redos, tokens by subagent kind, the cost the harness recorded and, with `--count`, how often the tool calls a pattern matches were made, the use signal of §3; `--paths` for the files, `--bars` for the panels `jig draw bars` draws | the harness's transcripts | nothing |
+| `jig sessions [--match] [--agent] [--skill] [--mark] [--grep] [--count] [--since] [--until] [--idle]` | the Claude Code sessions whose user turns match, that spawned an agent kind or that called a skill, with active minutes by phase, tool errors, redos, tokens by subagent kind, the cost the harness recorded and, with `--count`, how often the tool calls a pattern matches were made, the use signal of §3; `--paths` for the files, `--bars` for the panels `jig draw bars` draws. With no pick it is the first look, for someone whose tools have no marker yet: every session as one summary with no row per session, then the skills called and the slash commands typed, each with the sessions it appears in, which are the names to pick by next | the harness's transcripts | nothing |
 | `jig cost <transcript…> [--rates]` | what sessions cost at list price, from their token counts | transcripts, a rates file | nothing |
 | `jig sections <file>` | words per section of a skill or an agent file, to set what the text spends against what runs exercise | a Markdown file | nothing |
 | `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |
@@ -258,6 +258,10 @@ came with the first measure of the plugin's own skills.
   generations with no marker that way.
 - **Anything about one repository.** A verb takes the repository as `--repo` or works in
   the current directory, and nothing in `src/` names one.
+- **A first look as a verb.** Someone new has no tool of their own, so no marker to pick
+  sessions by, and `jig sessions` with no pick is the look. A `jig look` would be the same
+  tally under a second name. A skill reached by what the person said leaves a `Skill`
+  call and no text in a user turn, so `--skill` picks by it, beside `--agent`.
 - **Setting a machine up, or updating it.** `doctor` already names the command for each
   thing a machine lacks, so running them is a flag on it, `--fix`. A `jig setup` would
   hold the same list a second time, and the two would drift.

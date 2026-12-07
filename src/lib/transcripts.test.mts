@@ -10,6 +10,7 @@ import {
   NOT_PROMPTS,
   SKILL_BODY,
   candidates,
+  commandOf,
   expandHome,
   matchNeedles,
   notifications,
@@ -18,6 +19,7 @@ import {
   readText,
   resultText,
   textBlocks,
+  transcripts,
   transcriptsIn,
   usageOf,
   userText,
@@ -76,12 +78,14 @@ test("candidates reads <dir>/*/*.jsonl sorted, filters projects, and guards agen
   file("cand/-proj-c/6.jsonl", ["ask the reviewer"]);
 
   const paths = (needles: Buffer[], agents: string[] = [], projects: string[] = []): string[] =>
-    candidates(
-      [dir],
-      projects,
-      needles,
-      agents.map((n) => Buffer.from(n)),
-    ).map((c) => c.path);
+    [
+      ...candidates(
+        [dir],
+        projects,
+        needles,
+        agents.map((n) => Buffer.from(n)),
+      ),
+    ].map((c) => c.path);
   assert.deepEqual(paths(matchNeedles("needle")), [a, b]);
   assert.deepEqual(paths(matchNeedles("needle"), [], ["proj-b"]), [b]);
   assert.deepEqual(paths(matchNeedles('say "needle"')), [a], "found by its escaped spelling");
@@ -89,7 +93,57 @@ test("candidates reads <dir>/*/*.jsonl sorted, filters projects, and guards agen
   const [c] = candidates([dir], ["proj-c"], [], [Buffer.from("reviewer")]);
   assert.equal(c?.project, "-proj-c");
   assert.ok(c?.raw.includes("subagent_type"));
-  assert.deepEqual(candidates([join(TMP, "absent")], [], matchNeedles("x"), []), []);
+  assert.deepEqual([...candidates([join(TMP, "absent")], [], matchNeedles("x"), [])], []);
+});
+
+test("candidates guards skill needles the same way, and transcripts hands over every file", () => {
+  const dir = join(TMP, "skill");
+  const called = file("skill/-proj-a/1.jsonl", [
+    {
+      type: "assistant",
+      message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "retro" } }] },
+    },
+  ]);
+  const prose = file("skill/-proj-a/2.jsonl", [{ type: "user", message: { content: "a retro" } }]);
+  const other = file("skill/-proj-b/3.jsonl", [{ type: "user", message: { content: "hello" } }]);
+  const skill = [Buffer.from("retro")];
+  assert.deepEqual(
+    [...candidates([dir], [], [], [], skill)].map((c) => c.path),
+    [called],
+    "prose naming the skill is no call",
+  );
+  assert.deepEqual(
+    [...transcripts([dir], [])].map((c) => c.path),
+    [called, prose, other],
+  );
+  assert.deepEqual(
+    [...transcripts([dir], ["proj-b"])].map((c) => c.path),
+    [other],
+  );
+  assert.deepEqual([...transcripts([join(TMP, "absent")], [])], []);
+});
+
+test("commandOf reads a slash command from a turn the harness opened with its tags", () => {
+  assert.equal(
+    commandOf("<command-name>/retro</command-name>\n<command-message>retro</command-message>"),
+    "/retro",
+  );
+  assert.equal(
+    commandOf(
+      "<command-message>jig:start</command-message>\n<command-name>/jig:start</command-name>",
+    ),
+    "/jig:start",
+  );
+  assert.equal(commandOf("search for <command-name>/retro</command-name> in the logs"), null);
+  assert.equal(commandOf("<command-message>no name follows</command-message>"), null);
+  assert.equal(
+    commandOf(
+      "<command-message>retro</command-message>\n<command-name>retro</command-name>\n<skill-format>true</skill-format>",
+    ),
+    null,
+    "no slash: the harness loaded it, nobody typed it",
+  );
+  assert.equal(commandOf("plain words"), null);
 });
 
 test("userText is a turn's typed text, and null for tool results or no text", () => {
@@ -123,7 +177,7 @@ test("resultText collapses whitespace and keeps the first 80 characters", () => 
   assert.equal(resultText({}), "");
 });
 
-test("notifications reads each span's task, tool and tokens, and skips spans missing either", () => {
+test("notifications reads each span's task, tool and tokens, and skips spans without both", () => {
   const span = (inner: string): string => `<task-notification>${inner}</task-notification>`;
   const line =
     "noise " +
@@ -137,8 +191,10 @@ test("notifications reads each span's task, tool and tokens, and skips spans mis
     { task: "t1", tool: "u1", tokens: 1200 },
     { task: "t2", tool: null, tokens: 30 },
   ]);
-  assert.throws(() =>
-    notifications(span("<task-id>t</task-id><subagent_tokens>x</subagent_tokens>")),
+  // Tags a session quoted, not a count the harness wrote: one such line must not end the run.
+  assert.deepEqual(
+    notifications(span("<task-id>t</task-id><subagent_tokens>${tokens}</subagent_tokens>")),
+    [],
   );
 });
 

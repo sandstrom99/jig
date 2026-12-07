@@ -1,10 +1,22 @@
 // jig sessions — the Claude Code sessions that used a skill or an agent, each tallied.
 //
-//   jig sessions (--match TEXT… | --agent NAME…) [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--count NAME=REGEX]… [--paths | --bars | --json]
+//   jig sessions [--match TEXT… | --agent NAME… | --skill NAME…] [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--count NAME=REGEX]… [--paths | --bars | --json]
 //
-// Picks sessions by text in a user turn, or by the subagent type they spawned:
+// With no pick it is the first look, before any tool of your own has a marker: every
+// session tallied into one summary, with no row per session, and under it the skills
+// called and the slash commands typed, each with the sessions it appears in. Those are
+// the names to pick by next.
+//
+//   jig sessions
+//   jig sessions --since 2026-10-01
+//
+// Picks sessions by text in a user turn, by the subagent type they spawned, or by the
+// skill they called, which is how a skill reached by what the person said is found,
+// since only one typed as a slash command leaves text in a user turn. A skill goes by
+// the whole name the first look prints, a plugin's with its plugin first:
 //
 //   jig sessions --match '<command-name>/orchestrate</command-name>'
+//   jig sessions --skill jig:retro
 //   jig sessions --agent reviewer --since 2026-10-01
 //   jig sessions --agent reviewer --since 2026-10-13 --until 2026-10-19
 //   jig sessions --match '<command-name>/orchestrate</command-name>' --mark code='^Agent .*"subagent_type":"coder"' --mark pr='^Bash .*gh pr create' --grep notdone='## Not done' --bars
@@ -27,7 +39,7 @@
 // every session and the summary.
 
 import { type ArgSpec, onlyFlags, parseArgs } from "../lib/args.mts";
-import { UsageError, answer, warn } from "../lib/cli.mts";
+import { UsageError, answer, say, warn } from "../lib/cli.mts";
 import { fixed, general, median, repr, roundHalfEven, sum } from "../lib/format.mts";
 import { float, lstrip, rstrip } from "../lib/text.mts";
 import {
@@ -37,6 +49,7 @@ import {
   SKILL_BODY,
   byCodePoint,
   candidates,
+  commandOf,
   expandHome,
   isDict,
   matchNeedles,
@@ -45,6 +58,7 @@ import {
   projectsDir,
   resultText,
   textBlocks,
+  transcripts,
   userText,
 } from "../lib/transcripts.mts";
 
@@ -53,10 +67,11 @@ export const summary = "the sessions that used a skill or an agent, tallied";
 export const spec: ArgSpec = {
   bool: ["paths", "bars", "json"],
   value: ["since", "until", "idle"],
-  list: ["dir", "project", "match", "agent", "mark", "grep", "count"],
+  list: ["dir", "project", "match", "agent", "skill", "mark", "grep", "count"],
 };
 
-const USAGE = "jig sessions (--match TEXT… | --agent NAME…) [--since D] [--until D] …";
+const USAGE =
+  "jig sessions [--match TEXT… | --agent NAME… | --skill NAME…] [--since D] [--until D] …";
 
 /** Python's `len` and `ljust`, which count code points. */
 // Only a surrogate pair is two code units and one code point.
@@ -109,6 +124,8 @@ export type Session = {
   tools: number;
   tool_names: Counter;
   agents: Counter;
+  skills: Counter;
+  commands: Counter;
   messages: number;
   errors: number;
   error_texts: Counter;
@@ -126,9 +143,16 @@ export type Session = {
   agent_tok_by_type: Counter;
 };
 
-export type Picks = { match: string[]; agent: string[]; idle: number };
+export type Picks = { match: string[]; agent: string[]; skill: string[]; idle: number };
 
-/** One transcript's tally, or null when no user turn matched and it spawned no agent asked for. */
+/** True when nothing picks: then every session is one the person asked for. */
+const picksNone = (p: Picks): boolean =>
+  p.match.length === 0 && p.agent.length === 0 && p.skill.length === 0;
+
+/**
+ * One transcript's tally, or null when it was not picked: no user turn matched, and it
+ * neither spawned an agent nor called a skill that was asked for.
+ */
 export function tally(
   c: Candidate,
   picks: Picks,
@@ -143,8 +167,11 @@ export function tally(
   for (const k of counts) count[k.name] = 0;
   const tool_names: Counter = new Map();
   const agents: Counter = new Map();
+  const skills: Counter = new Map();
+  const commands: Counter = new Map();
   const error_texts: Counter = new Map();
-  let [matched, prompts, tools, messages, errors] = [false, 0, 0, 0, 0];
+  let matched = picksNone(picks);
+  let [prompts, tools, messages, errors] = [0, 0, 0, 0];
   let cost: CostState | null = null;
   const times: Date[] = [];
   const markAt = new Map<string, Date>();
@@ -198,6 +225,8 @@ export function tally(
         if (!lead.startsWith(SKILL_BODY) && picks.match.some((m) => text.includes(m)))
           matched = true;
         if (!NOT_PROMPTS.some((p) => lead.startsWith(p))) prompts++;
+        const typed = commandOf(lead);
+        if (typed !== null) bump(commands, typed);
       }
       // The loaded skill text would hit every session once.
       for (const t of textBlocks(content)) if (!lstrip(t).startsWith(SKILL_BODY)) grepHits(t);
@@ -234,6 +263,11 @@ export function tally(
         spawnType.set(id, type);
         if (picks.agent.includes(type)) matched = true;
       } else if (tool === "SendMessage") messages++;
+      else if (tool === "Skill" && truthy(input.skill)) {
+        const skill = String(input.skill);
+        bump(skills, skill);
+        if (picks.skill.includes(skill)) matched = true;
+      }
       if (marks.length > 0 || counts.length > 0) {
         const probe = `${tool} ${JSON.stringify(input)}`;
         for (const m of marks) if (!markAt.has(m.name) && m.rx.test(probe)) markAt.set(m.name, ts);
@@ -308,6 +342,8 @@ export function tally(
     tools,
     tool_names,
     agents,
+    skills,
+    commands,
     messages,
     errors,
     error_texts,
@@ -348,6 +384,9 @@ export type Aggregate = {
   grep: Record<string, { sessions: number; hits: number }>;
   count: Record<string, { sessions: number; calls: number }>;
   tools: Record<string, number>;
+  /** The sessions each skill was called in, and each slash command typed in: what the first look lists. */
+  skills: Record<string, number>;
+  commands: Record<string, number>;
 };
 
 /** The summary under the table, and the document --json prints beside the sessions. */
@@ -365,6 +404,12 @@ export function aggregate(
     for (const [k, v] of s.error_texts) bump(errors, k, v);
     for (const [k, v] of s.agent_tok_by_type) bump(tokType, k, v);
   }
+  // By sessions and not by calls, so a name's number is the sessions a pick by it returns.
+  const sessionsWith = (of: (s: Session) => Counter): Record<string, number> => {
+    const seen: Counter = new Map();
+    for (const s of sessions) for (const k of of(s).keys()) bump(seen, k);
+    return Object.fromEntries(mostCommon(seen));
+  };
   const toks = sessions.flatMap((s) => (s.agent_tok === null ? [] : [s.agent_tok]));
   const priced = sessions.flatMap((s) => (s.cost?.usd != null ? [s.cost.usd] : []));
   const phases = phaseNames(marks).map((_, i) => sum(sessions.map((s) => s.phases[i]!)));
@@ -421,6 +466,8 @@ export function aggregate(
     grep,
     count,
     tools: Object.fromEntries(mostCommon(tools, 10)),
+    skills: sessionsWith((s) => s.skills),
+    commands: sessionsWith((s) => s.commands),
   };
 }
 
@@ -475,19 +522,22 @@ export function textLines(
   const widths = head.map((_, i) => Math.max(...rows.map((r) => width(r[i]!))));
   const out = rows.map((r) => rstrip(r.map((c, i) => ljust(c, widths[i]!)).join("  ")));
   if (sessions.length === 0) return out;
+  return [...out, "", ...summaryLines(a, greps, counts)];
+}
 
+/** The summary of at least one session: what the table ends with, and all the first look prints of them. */
+function summaryLines(a: Aggregate, greps: Named, counts: Named): string[] {
   const m = a.active_minutes;
   const t = a.agent_tokens;
   const c = a.cost;
-  out.push(
-    "",
+  const out = [
     `sessions ${a.sessions}  period ${a.period![0]}..${a.period![1]}`,
     `active minutes  sum ${fixed(m.sum, 0)} / median ${repr(m.median!)} / max ${repr(m.max!)}`,
     `prompts median ${general(a.prompts_median!)}  tools median ${general(a.tools_median!)}`,
     `agents spawned  ${pairs(a.agents) || "-"}`,
     `messages  ${a.messages.total} in ${a.messages.sessions} sessions`,
     `agent tokens  sum ${t.sum}  median ${fixed(t.median || 0, 0)} per session  (${t.sessions} sessions reported)`,
-  );
+  ];
   if (Object.keys(t.by_type).length > 0) out.push(`agent tokens by type  ${pairs(t.by_type)}`);
   out.push(`errors  ${a.errors.total}`);
   for (const [text, n] of a.errors.top) out.push(`  ${String(n).padStart(4)}  ${text}`);
@@ -514,6 +564,24 @@ export function textLines(
   }
   out.push(`top tools  ${pairs(a.tools)}`);
   return out;
+}
+
+/** How many names the first look prints of each kind; --json holds every one. */
+const LOOK_NAMES = 10;
+
+/**
+ * The first look: the summary alone, then the skills called and the slash commands typed,
+ * most sessions first. Nothing when there is no session.
+ */
+export function lookLines(a: Aggregate, greps: Named, counts: Named): string[] {
+  if (a.sessions === 0) return [];
+  const first = (o: Record<string, number>): string =>
+    pairs(Object.fromEntries(Object.entries(o).slice(0, LOOK_NAMES))) || "-";
+  return [
+    ...summaryLines(a, greps, counts),
+    `skills, by sessions  ${first(a.skills)}`,
+    `commands, by sessions  ${first(a.commands)}`,
+  ];
 }
 
 /** The panels `jig draw bars` draws: phase minutes, agents spawned, tool calls counted. */
@@ -550,6 +618,8 @@ function sessionJson(s: Session, marks: Named): Record<string, unknown> {
     prompts: s.prompts,
     tools: s.tools,
     agents: Object.fromEntries(s.agents),
+    skills: Object.fromEntries(s.skills),
+    commands: Object.fromEntries(s.commands),
     messages: s.messages,
     errors: s.errors,
     agent_tok: s.agent_tok,
@@ -594,9 +664,8 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
   onlyFlags(pos, USAGE);
   const list = (k: string): string[] => (opts[k] as string[] | undefined) ?? [];
   const idle = minutes(opts.idle as string | undefined);
-  const picks: Picks = { match: list("match"), agent: list("agent"), idle };
-  if (picks.match.length === 0 && picks.agent.length === 0)
-    throw new UsageError("give --match TEXT or --agent NAME");
+  const picks: Picks = { match: list("match"), agent: list("agent"), skill: list("skill"), idle };
+  const look = picksNone(picks);
   const since = day(opts.since as string | undefined, "since");
   const until = day(opts.until as string | undefined, "until");
   const marks = named(list("mark"), "mark");
@@ -605,16 +674,27 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
 
   const dirs =
     list("dir").length > 0 ? list("dir").map((d) => expandHome(d, env)) : [projectsDir(env)];
-  const needles = picks.match.flatMap(matchNeedles);
-  const agentNeedles = picks.agent.map((a) => Buffer.from(a, "utf8"));
+  const bytes = (names: string[]): Buffer[] => names.map((n) => Buffer.from(n, "utf8"));
+  const read = look
+    ? transcripts(dirs, list("project"))
+    : candidates(
+        dirs,
+        list("project"),
+        picks.match.flatMap(matchNeedles),
+        bytes(picks.agent),
+        bytes(picks.skill),
+      );
   const sessions: Session[] = [];
-  for (const c of candidates(dirs, list("project"), needles, agentNeedles)) {
+  for (const c of read) {
     const s = tally(c, picks, marks, greps, counts);
     if (s && (since === null || s.date >= since) && (until === null || s.date <= until))
       sessions.push(s);
   }
   sessions.sort((a, b) => a.start.getTime() - b.start.getTime());
-  if (sessions.length === 0) warn("no session matched");
+  // A look that a date or a project emptied found sessions there, so it does not say none.
+  const narrowed = since !== null || until !== null || list("project").length > 0;
+  if (sessions.length === 0)
+    warn(look && !narrowed ? `no session under ${dirs.join(", ")}` : "no session matched");
 
   if (opts.paths === true) {
     answer(false, sessions, (ss) => ss.map((s) => s.path));
@@ -629,6 +709,12 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
     // One space of indent, as the script this replaced printed, which readers already parse.
     const doc = { sessions: sessions.map((s) => sessionJson(s, marks)), aggregate: agg };
     console.log(JSON.stringify(doc, null, 1));
+    return 0;
+  }
+  if (look) {
+    answer(false, agg, (a) => lookLines(a, greps, counts));
+    if (sessions.length > 0)
+      say("every session, as none was picked: --skill, --agent or --match narrows to a tool's");
     return 0;
   }
   answer(false, agg, (a) => textLines(sessions, a, marks, greps, counts));

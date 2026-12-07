@@ -1,7 +1,8 @@
-// sessions.test.mts: `jig sessions` over a projects directory built here, four sessions in
-// two projects that between them hold every record shape the tally reads. The golden
+// sessions.test.mts: `jig sessions` over a projects directory built here, six sessions in
+// three projects that between them hold every record shape the tally reads. The golden
 // tests hold the text to what sessions.py, the script this verb replaced, printed for the
-// same fixtures; no test reads ~/.claude.
+// first four; the last two call skills and type slash commands, which only the first look
+// and --skill read. No test reads ~/.claude.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { UsageError } from "../lib/cli.mts";
 import { candidates, matchNeedles } from "../lib/transcripts.mts";
-import { type Session, aggregate, named, run, tally } from "./sessions.mts";
+import { type Session, aggregate, lookLines, named, run, tally } from "./sessions.mts";
 
 const ORCH = "<command-name>/orchestrate</command-name>";
 const at = (hm: string, day = "2026-10-20"): string => `${day}T${hm}.000Z`;
@@ -46,9 +47,11 @@ const IDS = {
   beta: "b2b2b2b2-0000-4000-8000-000000000002",
   gamma: "c3c3c3c3-0000-4000-8000-000000000003",
   delta: "d4d4d4d4-0000-4000-8000-000000000004",
+  epsilon: "e5e5e5e5-0000-4000-8000-000000000005",
+  zeta: "f6f6f6f6-0000-4000-8000-000000000006",
 };
 
-/** Four sessions in two projects under `<root>/projects`; returns that directory. */
+/** Six sessions in three projects under `<root>/projects`; returns that directory. */
 function buildSessions(root: string): string {
   const projects = join(root, "projects");
   const write = (project: string, id: string, records: (object | string)[]): void => {
@@ -128,6 +131,30 @@ function buildSessions(root: string): string {
     user(at("11:00:00", "2026-10-23"), "ask the reviewer about subagent_type"),
     assistant(at("11:00:10", "2026-10-23"), [text("ok")]),
   ]);
+  // epsilon: a skill the session reached on its own, which leaves a Skill call and no
+  // command in any user turn, then a slash command typed.
+  write("-home-u-code-gamma-tool", IDS.epsilon, [
+    user(at("12:00:00", "2026-10-24"), "where is this slow"),
+    assistant(at("12:00:30", "2026-10-24"), [use("te1", "Skill", { skill: "retro" })]),
+    user(at("12:00:31", "2026-10-24"), [result("te1", "Launching skill: retro")]),
+    user(at("12:00:32", "2026-10-24"), [text("Base directory for this skill: /skills/retro")], {
+      isMeta: true,
+    }),
+    assistant(at("12:02:00", "2026-10-24"), [use("te2", "Skill", { skill: "retro" })]),
+    user(at("12:02:01", "2026-10-24"), [result("te2", "Launching skill: retro")]),
+    user(
+      at("12:04:00", "2026-10-24"),
+      "<command-message>compact</command-message>\n<command-name>/compact</command-name>",
+    ),
+  ]);
+  // zeta: the same skill typed as a slash command, a second skill called, and a prompt
+  // that only quotes a command tag.
+  write("-home-u-code-gamma-tool", IDS.zeta, [
+    user(at("13:00:00", "2026-10-25"), "<command-name>/retro</command-name>\non the reviewer"),
+    assistant(at("13:01:00", "2026-10-25"), [use("tz1", "Skill", { skill: "jig:draw" })]),
+    user(at("13:01:01", "2026-10-25"), [result("tz1", "Launching skill: jig:draw")]),
+    user(at("13:03:00", "2026-10-25"), "grep for <command-name>/nope</command-name> and retro"),
+  ]);
   return projects;
 }
 
@@ -163,17 +190,19 @@ const COUNTS = ["--count", "bash=^Bash ", "--count", "pr=^Bash .*gh pr create"];
 
 /** The tallied session of `id`, picked with `picks`, under the fixture's marks, greps and counts. */
 function tallied(id: string, match: string[] = [ORCH], agent: string[] = []): Session {
-  const c = candidates(
-    [DIR],
-    [],
-    match.flatMap(matchNeedles),
-    agent.map((a) => Buffer.from(a)),
-  );
+  const c = [
+    ...candidates(
+      [DIR],
+      [],
+      match.flatMap(matchNeedles),
+      agent.map((a) => Buffer.from(a)),
+    ),
+  ];
   const found = c.find((x) => x.path.includes(id));
   assert.ok(found, `${id} is a candidate`);
   const s = tally(
     found,
-    { match, agent, idle: 15 },
+    { match, agent, skill: [], idle: 15 },
     named(
       MARKS.filter((_, i) => i % 2),
       "mark",
@@ -205,9 +234,10 @@ test("--match picks sessions by a user turn, in its raw or its JSON-escaped spel
 });
 
 test("a match only inside the loaded skill text does not count", () => {
-  const c = candidates([DIR], [], matchNeedles("is quoted here"), []);
+  const c = [...candidates([DIR], [], matchNeedles("is quoted here"), [])];
   assert.equal(c.length, 1, "the bytes are there");
-  assert.equal(tally(c[0]!, { match: ["is quoted here"], agent: [], idle: 15 }, [], [], []), null);
+  const picks = { match: ["is quoted here"], agent: [], skill: [], idle: 15 };
+  assert.equal(tally(c[0]!, picks, [], [], []), null);
 });
 
 test("--agent picks sessions that spawned that kind, never one naming it in prose", () => {
@@ -480,7 +510,7 @@ test("no session matched warns, prints the bare header and exits 0", () => {
   assert.equal(capture(["--dir", DIR, "--agent", "nobody", "--bars"]).out, "\n");
 });
 
-test("--json prints every session and the aggregate under sessions.py's keys", () => {
+test("--json prints every session and the aggregate under sessions.py's keys, then skills and commands", () => {
   const { out } = capture(["--dir", DIR, "--match", ORCH, ...MARKS, ...GREPS, ...COUNTS, "--json"]);
   const doc = JSON.parse(out) as {
     sessions: Record<string, unknown>[];
@@ -496,6 +526,8 @@ test("--json prints every session and the aggregate under sessions.py's keys", (
     "prompts",
     "tools",
     "agents",
+    "skills",
+    "commands",
     "messages",
     "errors",
     "agent_tok",
@@ -524,6 +556,8 @@ test("--json prints every session and the aggregate under sessions.py's keys", (
     "grep",
     "count",
     "tools",
+    "skills",
+    "commands",
   ]);
   const alpha = doc.sessions[0]!;
   assert.equal(alpha.cost, 1.24);
@@ -538,13 +572,113 @@ test("--json prints every session and the aggregate under sessions.py's keys", (
   assert.ok(out.startsWith('{\n "sessions": [\n  {\n'), "one space of indent");
 });
 
+const GOLDEN_LOOK = `
+sessions 6  period 2026-10-20..2026-10-25
+active minutes  sum 31 / median 3.5 / max 11.0
+prompts median 2  tools median 1.5
+agents spawned  reviewer:2 coder:1 general-purpose:1
+messages  1 in 1 sessions
+agent tokens  sum 1550  median 1550 per session  (1 sessions reported)
+agent tokens by type  coder:1200 (workflow):300 (unlinked):50
+errors  4
+     2  bad
+     1  ls: cannot access '/nope'
+     1  https://example.invalid/pr/1
+cost  $1.24  priced by Claude Code: 1 of 6, 1 resumed and left unpriced; price the rest with jig cost over --paths
+top tools  Agent:4 Skill:3 Bash:2 Workflow:1 SendMessage:1
+skills, by sessions  retro:1 jig:draw:1
+commands, by sessions  /orchestrate:2 /compact:1 /retro:1
+`.slice(1);
+
+test("with no pick every session is one summary, then the skills and commands to pick by", () => {
+  const { code, out, err } = capture(["--dir", DIR]);
+  assert.equal(code, 0);
+  assert.equal(out, GOLDEN_LOOK);
+  assert.equal(
+    err,
+    "· every session, as none was picked: --skill, --agent or --match narrows to a tool's\n",
+  );
+});
+
+test("the first look keeps to --since, --until and --project", () => {
+  const dated = capture(["--dir", DIR, "--since", "2026-10-24"]).out;
+  assert.ok(dated.startsWith("sessions 2  period 2026-10-24..2026-10-25\n"), dated);
+  assert.ok(dated.endsWith("commands, by sessions  /compact:1 /retro:1\n"), dated);
+  const one = capture(["--dir", DIR, "--project", "alpha", "--until", "2026-10-20"]).out;
+  assert.ok(one.startsWith("sessions 1  period 2026-10-20..2026-10-20\n"), one);
+  assert.ok(one.endsWith("skills, by sessions  -\ncommands, by sessions  /orchestrate:1\n"), one);
+});
+
+test("the first look counts a skill by the sessions that called it, and a command by its turn", () => {
+  const { out } = capture(["--dir", DIR, "--json"]);
+  const doc = JSON.parse(out) as {
+    sessions: { id: string; skills: object; commands: object }[];
+    aggregate: { skills: object; commands: object };
+  };
+  assert.equal(doc.sessions.length, 6);
+  const of = (id: string): { skills: object; commands: object } =>
+    doc.sessions.find((s) => s.id === id.slice(0, 8))!;
+  assert.deepEqual(of(IDS.epsilon).skills, { retro: 2 }, "calls, in the session's own row");
+  assert.deepEqual(of(IDS.epsilon).commands, { "/compact": 1 });
+  assert.deepEqual(of(IDS.zeta).commands, { "/retro": 1 }, "the tag quoted in prose is no command");
+  assert.deepEqual(doc.aggregate.skills, { retro: 1, "jig:draw": 1 });
+  assert.deepEqual(doc.aggregate.commands, { "/orchestrate": 2, "/compact": 1, "/retro": 1 });
+});
+
+test("the first look prints ten names of a kind, and --paths every transcript", () => {
+  const { out } = capture(["--dir", DIR, "--paths"]);
+  assert.equal(out.trim().split("\n").length, 6);
+  const a = aggregate([tallied(IDS.alpha)], [], [], []);
+  a.skills = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`s${i}`, 12 - i]));
+  assert.equal(
+    lookLines(a, [], []).at(-2),
+    "skills, by sessions  s0:12 s1:11 s2:10 s3:9 s4:8 s5:7 s6:6 s7:5 s8:4 s9:3",
+  );
+});
+
+test("the first look of a directory with no session warns and prints nothing", () => {
+  const empty = join(TMP, "none");
+  const { code, out, err } = capture(["--dir", empty]);
+  assert.equal(code, 0);
+  assert.equal(out, "");
+  assert.equal(err, `! no session under ${empty}\n`);
+  const later = capture(["--dir", DIR, "--since", "2027-01-01"]);
+  assert.equal(later.out, "");
+  assert.equal(later.err, "! no session matched\n", "a date emptied it, the directory did not");
+});
+
+test("--skill picks sessions that called it, never one typing or naming it", () => {
+  const paths = (argv: string[]): string[] =>
+    capture(["--dir", DIR, ...argv, "--paths"])
+      .out.trim()
+      .split("\n")
+      .filter(Boolean);
+  const epsilon = join(DIR, "-home-u-code-gamma-tool", `${IDS.epsilon}.jsonl`);
+  const zeta = join(DIR, "-home-u-code-gamma-tool", `${IDS.zeta}.jsonl`);
+  // zeta typed /retro and named it in prose, and its one Skill call was another skill's.
+  assert.deepEqual(paths(["--skill", "retro"]), [epsilon]);
+  assert.deepEqual(paths(["--skill", "jig:draw"]), [zeta]);
+  assert.deepEqual(paths(["--skill", "retro", "--match", "<command-name>/retro</command-name>"]), [
+    epsilon,
+    zeta,
+  ]);
+  assert.deepEqual(paths(["--skill", "nobody"]), []);
+});
+
+test("a picked set keeps its table, and prints neither skills nor commands", () => {
+  const { out, err } = capture(["--dir", DIR, "--skill", "retro"]);
+  assert.ok(out.startsWith("date        id        project     wall  active"), out);
+  assert.ok(out.includes("\n2026-10-24  e5e5e5e5  gamma-tool  4     4.0     2        2 "), out);
+  assert.ok(!out.includes("by sessions"), out);
+  assert.equal(err, "");
+});
+
 test("wrong arguments are usage errors", () => {
   const usage = (argv: string[], message: RegExp): void =>
     assert.throws(
       () => run([...argv, "--dir", DIR], { HOME: TMP }),
       (e) => e instanceof UsageError && message.test(e.message),
     );
-  usage([], /^give --match TEXT or --agent NAME$/);
   usage(["--agent", "x", "--mark", "bad=("], /^--mark bad: /);
   usage(["--agent", "x", "--grep", "=x"], /^--grep wants NAME=REGEX, got '=x'$/);
   usage(["--agent", "x", "--count", "=x"], /^--count wants NAME=REGEX, got '=x'$/);
