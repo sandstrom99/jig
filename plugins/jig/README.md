@@ -18,8 +18,9 @@ evals/fires/<skill>/         the phrases that should reach each skill and the ne
 ## Enable it
 
 The repository root is a marketplace (`.claude-plugin/marketplace.json`) that lists this
-plugin. Register the install once per machine, the clone kept at `main` that `jig` runs
-from too, never a checkout that is worked in.
+plugin. `jig doctor --fix` registers it and installs the plugin; by hand it is the two
+commands below. Register the install once per machine, the clone kept at `main` that
+`jig` runs from too, never a checkout that is worked in.
 
 ```bash
 claude plugin marketplace add ~/.local/share/jig
@@ -34,21 +35,18 @@ claude plugin install jig@jig
 or for one repository, with `"enabledPlugins": {"jig@jig": true}` in its
 `.claude/settings.json`.
 
-Claude Code copies the plugin into its own cache, keyed by the version in `plugin.json`,
-so a pull in the install updates the verbs at once and the skills not at all while the
-version stays the same: `claude plugin update jig@jig` answers "already at the latest
-version" and keeps the old copy. After every pull, reinstall, which is the only thing that
-copies again. A setup script of your own can run the same line:
+Claude Code reads a plugin whose marketplace is a folder from that folder, so a pull in
+the install updates the skills with the verbs and nothing is reinstalled:
+`claude plugin update jig@jig` answers that the plugin "is read from its folder" and has
+nothing to update. A session already open keeps the skills it loaded until it restarts or
+runs `/reload-plugins`.
 
-```bash
-claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig
-```
-
-A session already open keeps the skills it loaded until it restarts.
+`jig doctor` says when the install is behind its origin, and when the plugin is read from
+anywhere but the install, each with the command that fixes it.
 
 ## It needs `jig`
 
 The skills call `jig` on PATH: `jig log`, `jig sessions`, `jig cost`, `jig sections` and
-`jig draw bars`. Installing `jig` is the clone and the link in the repository's README;
-`jig doctor` says what is missing. A skill that finds no `jig` says so and does what it
+`jig draw bars`. Installing `jig` is the clone and `jig doctor --fix` in the repository's
+README; `jig doctor` says what is missing. A skill that finds no `jig` says so and does what it
 can by hand.
