@@ -1,8 +1,10 @@
 // eval.test.mts: `jig eval` against a temporary state directory, never the machine's. The
-// pure parts and both `score` tables are held to what explorer.py and reviewer.py, the
-// scripts this verb replaced, returned and printed on these same fixtures: those were run
-// once with python3 and their output pasted below. Every `claude` and `gh` is a fake on
-// PATH that records its calls, so no test spends a token or reaches the network.
+// pure parts and both `score` tables are held to what the two Python scripts this verb
+// replaced returned and printed on these same fixtures: those were run once with python3
+// and their output pasted below, so an agent whose reports have the shape theirs read is
+// scored as it always was. The tests after them hold what the scripts could not do: an
+// agent file, a report and a repository of another shape. Every `claude` and `gh` is a
+// fake on PATH that records its calls, so no test spends a token or reaches the network.
 
 import assert from "node:assert/strict";
 import {
@@ -19,23 +21,28 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { parseArgs } from "../lib/args.mts";
+import { named, parseArgs } from "../lib/args.mts";
 import { UsageError } from "../lib/cli.mts";
 import { toJson } from "../lib/json.mts";
 import { runSync, which } from "../lib/proc.mts";
 import {
   type Case,
   type Plant,
+  REVIEW_TASK,
+  WHERE_TASK,
   agentOf,
   clone,
   cmdScore,
   entries,
   fbeta,
+  fill,
   goldFor,
   judge,
+  leftOut,
   load,
   near,
   opening,
+  pointers,
   reviewerCmdScore,
   reviewerLoad,
   run,
@@ -449,8 +456,9 @@ const PY_OPENING_NO_DROP =
   "[app-12](https://linear.app/team/issue/app-12) · Hosts can cancel an event. Read (a file) first! Tracked in trackr.\n\nSee [the spec](specs/cancel) for (a file) and what tools-3 left. It ends here? Yes.";
 const PY_AGENT =
   '{\n "scout": {\n  "description": "finds where a change goes",\n  "effort": "low",\n  "maxTurns": 12,\n  "model": "haiku",\n  "prompt": "You are a scout.\\n\\nAnswer with pointers.",\n  "tools": [\n   "Read",\n   "Grep",\n   "Glob"\n  ]\n }\n}';
-const PY_BARE =
-  '{\n "bare": {\n  "description": "bare",\n  "prompt": "Just a prompt.",\n  "tools": [\n   "Read",\n   "Grep",\n   "Glob",\n   "Bash"\n  ]\n }\n}';
+// The scripts gave an agent with no `tools` line four tools of their own choosing. Claude
+// Code gives it every tool, and so does this verb, by leaving the key out.
+const BARE = '{\n "bare": {\n  "description": "bare",\n  "prompt": "Just a prompt."\n }\n}';
 const PY_EXPLORER_SCORE = [
   "                   n  fileP  fileR fileF.5  main  lineP  lineR  ptrs words  secs   $/run",
   "after              2   1.00   1.00    1.00  1.00   1.00   0.83   1.5     6     4   0.005",
@@ -475,6 +483,12 @@ const PY_REVIEWER_SCORE = [
   "not a success:",
   "  broken a1-callers: no report",
 ];
+
+/**
+ * The one count the scripts' table had, of calls into a product's knowledge files and not
+ * of an agent sent with them in its prompt, as the --calls that prints the same column.
+ */
+const KB = named(["kb=^(?!Agent |Task ).*(kb\\.mts|docs/knowledge)"], "calls");
 
 /** json.dumps(…, indent=1, sort_keys=True), as the scripts wrote an agent. */
 const PY_SORTED = { asciiOnly: true, sortKeys: true, floatRepr: true };
@@ -533,7 +547,7 @@ describe("the pure parts return what the scripts returned", () => {
     writeFileSync(join(dir, "scout.md"), AGENT_MD);
     writeFileSync(join(dir, "bare.md"), BARE_MD);
     assert.equal(toJson({ scout: agentOf(join(dir, "scout.md"), "scout") }, PY_SORTED), PY_AGENT);
-    assert.equal(toJson({ bare: agentOf(join(dir, "bare.md"), "bare") }, PY_SORTED), PY_BARE);
+    assert.equal(toJson({ bare: agentOf(join(dir, "bare.md"), "bare") }, PY_SORTED), BARE);
     assert.equal(
       toJson({ t: "–·é😀\u007f" }, PY_SORTED),
       '{\n "t": "\\u2013\\u00b7\\u00e9\\ud83d\\ude00\\u007f"\n}',
@@ -567,6 +581,7 @@ describe("the pure parts return what the scripts returned", () => {
       lR: 0.5,
       ptrs: 5,
       words: 29,
+      files: 3,
     });
   });
 
@@ -654,18 +669,23 @@ const calls = (env: NodeJS.ProcessEnv): { cwd: string; argv: string[] }[] =>
     : [];
 
 describe("score prints what the scripts printed", () => {
-  test("explorer, line for line", () => {
+  test("where, line for line, with nothing to say on stderr", () => {
     const { repo, state, env } = world();
     buildExplorerState(state);
-    assert.deepEqual(cmdScore({ repo }, env).join("\n").split("\n"), PY_EXPLORER_SCORE);
+    const said: string[] = [];
+    const out = cmdScore({ repo }, env, (m) => said.push(m));
+    assert.deepEqual(out.join("\n").split("\n"), PY_EXPLORER_SCORE);
+    assert.deepEqual(said, []);
   });
 
-  test("reviewer, line for line, every judge answer read from its cache", async () => {
+  test("review, line for line, every judge answer read from its cache", async () => {
     const { repo, state, env } = world();
     buildReviewerState(state);
-    const out = await reviewerCmdScore({ repo }, env);
+    const said: string[] = [];
+    const out = await reviewerCmdScore({ repo, calls: KB }, env, (m) => said.push(m));
     assert.deepEqual(out.join("\n").split("\n"), PY_REVIEWER_SCORE);
     assert.deepEqual(calls(env), [], "claude was not called");
+    assert.deepEqual(said, []);
   });
 
   test("--baseline adds the paired means the scripts had, each with an interval", async () => {
@@ -673,7 +693,9 @@ describe("score prints what the scripts printed", () => {
     buildExplorerState(state);
     buildReviewerState(state);
     const e = cmdScore({ repo, baseline: "before" }, env).join("\n").split("\n");
-    const r = (await reviewerCmdScore({ repo, baseline: "base" }, env)).join("\n").split("\n");
+    const r = (await reviewerCmdScore({ repo, baseline: "base", calls: KB }, env))
+      .join("\n")
+      .split("\n");
     // The tables are the scripts' to the byte; the bootstrap draws are not Python's, so
     // only the means, which are, are held to theirs.
     assert.deepEqual(e.slice(0, 3), PY_EXPLORER_SCORE.slice(0, 3));
@@ -745,7 +767,7 @@ async function jig(
 
 const head = (repo: string, rev = "HEAD"): string => git(repo, "rev-parse", rev).trim();
 
-test("explorer cases keeps Conventional merged pull requests whose merge it can read", async () => {
+test("where cases keeps Conventional merged pull requests whose merge it can read", async () => {
   const { repo, state, env } = world();
   const pr = (number: number, title: string, oid: string): object => ({
     number,
@@ -760,7 +782,7 @@ test("explorer cases keeps Conventional merged pull requests whose merge it can 
     pr(7, "feat: a merge this clone lacks", "0".repeat(40)),
     { number: 8, title: "fix: no merge commit", body: "", mergeCommit: null },
   ]);
-  const r = await jig(["explorer", "cases", "--repo", repo, "--drop", DROP], env);
+  const r = await jig(["where", "cases", "--repo", repo, "--drop", DROP], env);
   assert.equal(r.code, 0);
   assert.deepEqual(r.err, [`· 1 cases in ${state}/cases.json, PRs #5–#5`]);
   assert.deepEqual(JSON.parse(readFileSync(join(state, "cases.json"), "utf8")), [
@@ -791,12 +813,12 @@ test("explorer cases keeps Conventional merged pull requests whose merge it can 
   assert.equal(git(join(state, "clone"), "for-each-ref"), "", "the clone keeps no ref");
 });
 
-test("explorer run writes each session's stream, stderr and time, then clean keeps the runs", async () => {
+test("where run writes each session's stream, stderr and time, then clean keeps the runs", async () => {
   const { root, repo, state, env } = world();
   env.FAKE_PRS = JSON.stringify([
     { number: 5, title: "fix(b): the change", body: "Fix it.", mergeCommit: { oid: head(repo) } },
   ]);
-  await jig(["explorer", "cases", "--repo", repo], env);
+  await jig(["where", "cases", "--repo", repo], env);
   writeFileSync(
     join(state, "premise.json"),
     JSON.stringify([
@@ -805,8 +827,8 @@ test("explorer run writes each session's stream, stderr and time, then clean kee
   );
   const agent = join(root, "scout.md");
   writeFileSync(agent, AGENT_MD);
-  const r = await jig(["explorer", "run", "--repo", repo, agent, "--name", "v1", "--premise"], env);
-  assert.deepEqual(r.err, [`· ran 2 sessions; next: jig eval explorer score --repo ${repo}`]);
+  const r = await jig(["where", "run", "--repo", repo, agent, "--name", "v1", "--premise"], env);
+  assert.deepEqual(r.err, [`· ran 2 sessions; next: jig eval where score --repo ${repo}`]);
   const runs = join(state, "runs", "v1");
   const wt = join(state, "wt", "5");
   assert.equal(readFileSync(join(runs, "agent.json"), "utf8"), PY_AGENT.replace('"scout"', '"v1"'));
@@ -857,23 +879,23 @@ test("explorer run writes each session's stream, stderr and time, then clean kee
     "12",
   ]);
 
-  await jig(["explorer", "run", "--repo", repo, agent, "--name", "v1", "--premise"], env);
+  await jig(["where", "run", "--repo", repo, agent, "--name", "v1", "--premise"], env);
   assert.equal(calls(env).length, 2, "a finished run is not asked again");
   writeFileSync(agent, AGENT_MD.replace("haiku", "sonnet"));
   await assert.rejects(
-    run(["explorer", "run", "--repo", repo, agent, "--name", "v1"], env),
+    run(["where", "run", "--repo", repo, agent, "--name", "v1"], env),
     /v1: its agent changed since its runs were made; pass --fresh or another --name/,
   );
-  await jig(["explorer", "run", "--repo", repo, agent, "--name", "v1", "--fresh"], env);
+  await jig(["where", "run", "--repo", repo, agent, "--name", "v1", "--fresh"], env);
   assert.equal(calls(env).length, 3, "--fresh asks again");
 
-  const c = await jig(["explorer", "clean", "--repo", repo], env);
+  const c = await jig(["where", "clean", "--repo", repo], env);
   assert.deepEqual(c.err, [`· checkouts removed; cases and runs kept in ${state}`]);
   assert.equal(existsSync(join(state, "wt")), false);
   assert.equal(existsSync(join(runs, "where-5.jsonl")), true);
 });
 
-test("reviewer run plants the fault on the change, uncommitted, and prompts as a lead would", async () => {
+test("review run plants the fault on the change, uncommitted, and hands the job's own task", async () => {
   const { root, repo, state, env } = world();
   const plants = join(state, "reviewer", "plants");
   mkdirSync(plants, { recursive: true });
@@ -893,11 +915,11 @@ test("reviewer run plants the fault on the change, uncommitted, and prompts as a
   const agent = join(root, "reviewer.md");
   writeFileSync(agent, BARE_MD);
   await assert.rejects(
-    run(["reviewer", "run", "--repo", repo, agent, "--only", "p9"], env),
+    run(["review", "run", "--repo", repo, agent, "--only", "p9"], env),
     /no plants in .*\/reviewer\/plants; jig eval --help says how to make one/,
   );
-  const r = await jig(["reviewer", "run", "--repo", repo, agent, "--name", "r1"], env);
-  assert.deepEqual(r.err, [`· ran 1 sessions; next: jig eval reviewer score --repo ${repo}`]);
+  const r = await jig(["review", "run", "--repo", repo, agent, "--name", "r1"], env);
+  assert.deepEqual(r.err, [`· ran 1 sessions; next: jig eval review score --repo ${repo}`]);
   const wt = join(state, "reviewer", "wt", "r1", "p1");
   assert.match(readFileSync(join(wt, "a.txt"), "utf8"), /^a 1\na too\na 3\n/);
   assert.equal(git(join(state, "clone"), "remote"), "", "the clone has no origin to push to");
@@ -935,7 +957,7 @@ test("reviewer run plants the fault on the change, uncommitted, and prompts as a
   for (const ext of ["jsonl", "err", "time"])
     assert.ok(existsSync(join(state, "reviewer", "runs", "r1", `p1.${ext}`)), ext);
 
-  const c = await jig(["reviewer", "clean", "--repo", repo], env);
+  const c = await jig(["review", "clean", "--repo", repo], env);
   assert.deepEqual(c.err, [
     `· checkouts removed; plants and runs kept in ${join(state, "reviewer")}`,
   ]);
@@ -978,7 +1000,7 @@ test("judge reads its cache without calling claude, and caches what claude answe
   assert.equal(calls(env).length, 1, "no entries, no call");
 });
 
-test("a kind, an action, a --repo or a flag that does not fit is a usage error", async () => {
+test("a job, an action, a --repo or a flag that does not fit is a usage error", async () => {
   const { repo, env } = world();
   const usage = async (argv: string[], message: RegExp): Promise<void> => {
     await assert.rejects(
@@ -986,29 +1008,31 @@ test("a kind, an action, a --repo or a flag that does not fit is a usage error",
       (e: unknown) => e instanceof UsageError && message.test(e.message),
     );
   };
-  await usage([], /no agent kind/);
-  await usage(["coder", "run"], /unknown agent kind "coder"/);
-  await usage(["explorer"], /no action; explorer takes cases, run, score, clean/);
+  await usage([], /no job; jig eval where\|review <action>/);
+  await usage(["explorer", "run"], /unknown job "explorer"; jig eval where\|review <action>/);
+  await usage(["where"], /no action; where takes cases, run, score, clean/);
   await usage(
-    ["reviewer", "cases", "--repo", repo],
-    /unknown action "cases"; reviewer takes run, score, clean/,
+    ["review", "cases", "--repo", repo],
+    /unknown action "cases"; review takes run, score, clean/,
   );
-  await usage(["explorer", "score"], /--repo is required/);
-  await usage(["explorer", "score", "--repo", repo, "--count", "3"], /--count does not apply here/);
-  await usage(["reviewer", "score", "--repo", repo, "--premise"], /--premise does not apply here/);
-  await usage(["explorer", "run", "--repo", repo], /run takes one agent file or more/);
-  await usage(["explorer", "score", "--repo", repo, "extra"], /takes no positional/);
-  await usage(["explorer", "run", "--repo", repo, "a.md", "--jobs", "0"], /--jobs is at least 1/);
+  await usage(["where", "score", "--repo", repo, "--calls", "a=b"], /--calls does not apply here/);
+  await usage(["review", "score", "--repo", repo, "--calls", "a"], /--calls wants NAME=REGEX/);
+  await usage(["where", "score"], /--repo is required/);
+  await usage(["where", "score", "--repo", repo, "--count", "3"], /--count does not apply here/);
+  await usage(["review", "score", "--repo", repo, "--premise"], /--premise does not apply here/);
+  await usage(["where", "run", "--repo", repo], /run takes one agent file or more/);
+  await usage(["where", "score", "--repo", repo, "extra"], /takes no positional/);
+  await usage(["where", "run", "--repo", repo, "a.md", "--jobs", "0"], /--jobs is at least 1/);
   await usage(
-    ["explorer", "cases", "--repo", repo, "--count", "many"],
+    ["where", "cases", "--repo", repo, "--count", "many"],
     /--count takes a whole number/,
   );
 });
 
 test("--name takes one value, so an agent file after it is still an agent file", () => {
-  const argv = ["explorer", "run", "--repo", "/tmp/x", "a.md", "--name", "base", "b.md"];
+  const argv = ["where", "run", "--repo", "/tmp/x", "a.md", "--name", "base", "b.md"];
   const { pos, opts } = parseArgs(argv, spec);
-  assert.deepEqual(pos, ["explorer", "run", "a.md", "b.md"]);
+  assert.deepEqual(pos, ["where", "run", "a.md", "b.md"]);
   assert.deepEqual(opts.name, ["base"]);
 });
 
@@ -1017,17 +1041,17 @@ test("a session killed by a signal is warned about and timed, and the run goes o
   env.FAKE_PRS = JSON.stringify([
     { number: 5, title: "fix(b): the change", body: "", mergeCommit: { oid: head(repo) } },
   ]);
-  await jig(["explorer", "cases", "--repo", repo], env);
+  await jig(["where", "cases", "--repo", repo], env);
   const agent = join(root, "scout.md");
   writeFileSync(agent, BARE_MD);
-  const r = await jig(["explorer", "run", "--repo", repo, agent, "--name", "v1"], {
+  const r = await jig(["where", "run", "--repo", repo, agent, "--name", "v1"], {
     ...env,
     FAKE_KILL: "1",
   });
   assert.equal(r.code, 0);
   assert.deepEqual(r.err, [
     "! v1 where-5: claude was killed by SIGTERM",
-    `· ran 1 sessions; next: jig eval explorer score --repo ${repo}`,
+    `· ran 1 sessions; next: jig eval where score --repo ${repo}`,
   ]);
   assert.match(readFileSync(join(state, "runs", "v1", "where-5.time"), "utf8"), /^\d+\.\d$/);
 });
@@ -1037,7 +1061,7 @@ test("a claude that cannot start at all is an error", async () => {
   env.FAKE_PRS = JSON.stringify([
     { number: 5, title: "fix(b): the change", body: "", mergeCommit: { oid: head(repo) } },
   ]);
-  await jig(["explorer", "cases", "--repo", repo], env);
+  await jig(["where", "cases", "--repo", repo], env);
   // A PATH holding git and a claude that is not executable, and nothing else: a lookup
   // passes over a file it cannot run, and would reach the machine's real claude.
   const lone = join(root, "lone");
@@ -1047,7 +1071,7 @@ test("a claude that cannot start at all is an error", async () => {
   const agent = join(root, "scout.md");
   writeFileSync(agent, BARE_MD);
   await assert.rejects(
-    run(["explorer", "run", "--repo", repo, agent], { ...env, PATH: lone }),
+    run(["where", "run", "--repo", repo, agent], { ...env, PATH: lone }),
     /where-5\.jsonl: .*EACCES/,
   );
   assert.equal(existsSync(join(state, "runs", "scout", "where-5.time")), false);
@@ -1067,4 +1091,339 @@ test("clone refuses a repository that is not the shared clone, before it reads a
   );
   assert.equal(git(other, "for-each-ref"), refs);
   assert.equal(git(other, "remote"), "");
+});
+
+// ── an agent, a report and a repository of another shape ─────
+
+const LISTED_MD =
+  '---\nname: critic\ndescription: "reviews a change"\ntools:\n  - Read\n  - "Bash"\nmodel: inherit\nskills:\n  - house-style\ncolor: blue\npermissionMode: plan\n---\nReview it.\n';
+
+/** The explorer state's first case with one more variant, `v`, whose where-run reports `text`. */
+function withReport(state: string, v: string, text: string, extra: object = {}): void {
+  const d = join(state, "runs", v);
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, "where-30.jsonl"), stream(resultOf(text, extra)));
+}
+
+/** One plant, and a run of it per variant that reports the text given. */
+function buildPlantState(state: string, reports: Record<string, string>): void {
+  const d = join(state, "reviewer");
+  mkdirSync(join(d, "plants"), { recursive: true });
+  writeFileSync(
+    join(d, "plants", "p1.json"),
+    JSON.stringify({
+      id: "p1",
+      pr: 7,
+      merge: "m",
+      kind: "inputs",
+      outcome: "o",
+      fault: { file: "a.ts", line: 20, desc: "an empty list crashes" },
+    }),
+  );
+  writeFileSync(join(d, "plants", "p1.patch"), "");
+  for (const [v, text] of Object.entries(reports)) {
+    mkdirSync(join(d, "runs", v), { recursive: true });
+    writeFileSync(
+      join(d, "runs", v, "p1.jsonl"),
+      stream(
+        assistant([
+          use("Read", { file_path: "a.ts" }),
+          use("Agent", { subagent_type: "scout", prompt: "look" }),
+        ]),
+        resultOf(text, { total_cost_usd: 0.2, num_turns: 5 }),
+      ),
+    );
+    writeFileSync(join(d, "runs", v, "p1.time"), "60.0");
+  }
+}
+
+test("pointers reads a path with a long extension, or with none when it has a slash or a line", () => {
+  const wt = fresh();
+  for (const f of ["bin/tool", "android/build.gradle", "Makefile", "README", "lib/a.dart"]) {
+    mkdirSync(dirname(join(wt, f)), { recursive: true });
+    writeFileSync(join(wt, f), "x\n");
+  }
+  const text =
+    "Start in bin/tool and android/build.gradle:12-14, then Makefile:7. The Makefile and the " +
+    "README matter less, lib/a.dart more. Not lib/, v1.2, nowhere.gradle or and/or.";
+  assert.deepEqual(pointers(text, wt), [
+    ["bin/tool", null, null],
+    ["android/build.gradle", 12, 14],
+    ["Makefile", 7, 7],
+    ["lib/a.dart", null, null],
+  ]);
+});
+
+test("an agent file with a listed tools key, a quoted value and keys no session gets", () => {
+  const dir = fresh();
+  writeFileSync(join(dir, "critic.md"), LISTED_MD);
+  writeFileSync(join(dir, "flow.md"), '---\ntools: [Read, "Grep"]\nmodel: "sonnet"\n---\nGo.\n');
+  assert.deepEqual(agentOf(join(dir, "critic.md"), "c"), {
+    description: '"reviews a change"',
+    prompt: "Review it.",
+    tools: ["Read", "Bash"],
+    model: "inherit",
+  });
+  assert.deepEqual(leftOut(join(dir, "critic.md")), ["skills", "permissionMode"]);
+  assert.deepEqual(agentOf(join(dir, "flow.md"), "f"), {
+    description: "f",
+    prompt: "Go.",
+    tools: ["Read", "Grep"],
+    model: "sonnet",
+  });
+  assert.deepEqual(leftOut(join(dir, "flow.md")), []);
+});
+
+test("fill puts a case in the braces of a task and leaves any other brace alone", () => {
+  assert.equal(
+    fill(WHERE_TASK, { root: "/r", question: "q {root}" }),
+    "Repository root: /r\n\nQuestion: q {root}",
+  );
+  assert.equal(fill('a {x} {"k": 1} {root}', { root: "/r" }), 'a {x} {"k": 1} /r');
+  assert.match(
+    REVIEW_TASK,
+    /^Repository: \{root\}\. Files: \{files\}\. Outcome: \{outcome\} Out of scope: \{out_of_scope\}\. Tools: /,
+  );
+});
+
+test("where run hands --task and allows --allow, and holds a variant to both", async () => {
+  const { root, repo, state, env } = world();
+  env.FAKE_PRS = JSON.stringify([
+    { number: 5, title: "fix(b): the change", body: "Fix it.", mergeCommit: { oid: head(repo) } },
+  ]);
+  await jig(["where", "cases", "--repo", repo], env);
+  const agent = join(root, "critic.md");
+  writeFileSync(agent, LISTED_MD);
+  const task = join(root, "task.txt");
+  writeFileSync(task, "Under {root}:\n\n{question}\n\nEnd with path:LINE pointers.\n");
+  const argv = ["where", "run", "--repo", repo, agent, "--task", task];
+  const r = await jig([...argv, "--allow", "Bash(tree:*)", "--allow", "LSP"], env);
+  assert.deepEqual(r.err, [
+    "! critic.md: `skills`, `permissionMode` in its frontmatter are not handed to a session, which gets description, tools, model, effort and maxTurns",
+    `· ran 1 sessions; next: jig eval where score --repo ${repo}`,
+  ]);
+  const wt = join(state, "wt", "5");
+  const [call] = calls(env);
+  assert.equal(
+    call!.argv[1],
+    `Under ${wt}:\n\nwhere in the code would this change be made? Find the files and the lines that would have to change.\n\nThe change: fix(b): the change\n\nFix it.\n\nEnd with path:LINE pointers.`,
+  );
+  assert.deepEqual(
+    call!.argv.slice(-3),
+    ["Bash(sed -n:*)", "Bash(tree:*)", "LSP"],
+    "and no --model for inherit",
+  );
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(state, "runs", "critic", "session.json"), "utf8")),
+    {
+      allow: ["Bash(tree:*)", "LSP"],
+      task: "Under {root}:\n\n{question}\n\nEnd with path:LINE pointers.",
+    },
+  );
+  const changed =
+    /critic: its task or its --allow changed since its runs were made; pass --fresh or another --name/;
+  await assert.rejects(jig(argv, env), changed, "one --allow fewer");
+  await assert.rejects(
+    jig(["where", "run", "--repo", repo, agent], env),
+    changed,
+    "the job's own task",
+  );
+  await jig([...argv, "--allow", "Bash(tree:*)", "--allow", "LSP"], env);
+  assert.equal(calls(env).length, 1, "the same task and tools ask nothing twice");
+
+  const usage = async (text: string, message: RegExp): Promise<void> => {
+    writeFileSync(task, text);
+    await assert.rejects(
+      run([...argv, "--name", "other"], env),
+      (e: unknown) => e instanceof UsageError && message.test(e.message),
+    );
+  };
+  await usage(
+    "Find {file} in {root}: {question}",
+    /holds \{file\}; this job fills \{root\}, \{question\}/,
+  );
+  await usage(
+    "Look in {root}.",
+    /has no \{question\}, so every session would be handed the same text/,
+  );
+});
+
+test("runs made before a task was kept were handed the job's own", async () => {
+  const { root, repo, state, env } = world();
+  env.FAKE_PRS = JSON.stringify([
+    { number: 5, title: "fix(b): the change", body: "", mergeCommit: { oid: head(repo) } },
+  ]);
+  await jig(["where", "cases", "--repo", repo], env);
+  const agent = join(root, "scout.md");
+  writeFileSync(agent, AGENT_MD);
+  await jig(["where", "run", "--repo", repo, agent], env);
+  rmSync(join(state, "runs", "scout", "session.json"));
+  const task = join(root, "task.txt");
+  writeFileSync(task, "{question}");
+  await assert.rejects(
+    run(["where", "run", "--repo", repo, agent, "--task", task], env),
+    /scout: its task or its --allow changed/,
+  );
+  await jig(["where", "run", "--repo", repo, agent], env);
+  assert.equal(calls(env).length, 1, "the job's own task is what those runs had");
+  assert.equal(
+    JSON.parse(readFileSync(join(state, "runs", "scout", "session.json"), "utf8")).task,
+    WHERE_TASK,
+  );
+});
+
+test("review run hands --task and allows --allow", async () => {
+  const { root, repo, state, env } = world();
+  const plants = join(state, "reviewer", "plants");
+  mkdirSync(plants, { recursive: true });
+  writeFileSync(
+    join(plants, "p1.json"),
+    JSON.stringify({
+      id: "p1",
+      pr: 5,
+      merge: head(repo),
+      kind: "inputs",
+      outcome: "Hosts see it.",
+      out_of_scope: "the docs",
+      fault: { file: "a.txt", line: 2, desc: "a typo" },
+    }),
+  );
+  writeFileSync(
+    join(plants, "p1.patch"),
+    "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n a 1\n-a two\n+a too\n a 3\n",
+  );
+  const agent = join(root, "critic.md");
+  writeFileSync(agent, LISTED_MD);
+  const task = join(root, "task.txt");
+  writeFileSync(task, "Review the uncommitted change in {root} ({files}). It is for: {outcome}\n");
+  await jig(["review", "run", "--repo", repo, agent, "--task", task, "--allow", "WebFetch"], env);
+  const wt = join(state, "reviewer", "wt", "critic", "p1");
+  const [call] = calls(env);
+  assert.equal(
+    call!.argv[1],
+    `Review the uncommitted change in ${wt} (a.txt, b.dart, gen.g.dart, c.txt (new)). It is for: Hosts see it.`,
+  );
+  assert.deepEqual(call!.argv.slice(-3), ["Agent", "Bash", "WebFetch"]);
+  writeFileSync(task, "Review {root}, whose {diff} is uncommitted.");
+  await assert.rejects(
+    run(["review", "run", "--repo", repo, agent, "--task", task, "--name", "other"], env),
+    (e: unknown) =>
+      e instanceof UsageError &&
+      /holds \{diff\}; this job fills \{root\}, \{files\}, \{outcome\}, \{out_of_scope\}/.test(
+        e.message,
+      ),
+  );
+});
+
+test("review score hands the judge whole a report that lists no entry, and says so", async () => {
+  const { repo, state, env } = world();
+  buildPlantState(state, {
+    bullets: "## Findings\n- **a.ts**: an empty list crashes the loop",
+    clean: "## Fixed\n\n## Checked\n- a.ts, sound",
+    loose: "The second hunk drops the guard, so an empty list crashes.",
+  });
+  const said: string[] = [];
+  const out = await reviewerCmdScore({ repo }, env, (m) => said.push(m));
+  assert.equal(out[0], PY_REVIEWER_SCORE[0]!.replace("   kb", ""), "no column nobody asked for");
+  assert.match(out[1]!, /^bullets +1 +1\.00 +0\.00 +0\.00 +0\.0 +1\.0 +0 +5 +1\.0 +0\.20$/);
+  assert.match(out[2]!, /^clean +1 +0\.00 +0\.00 +0\.00 +0\.0 +1\.0 +0 +5 +1\.0 +0\.20$/);
+  assert.match(out[3]!, /^loose +1 +1\.00 +0\.00 +0\.00 +0\.0 +1\.0 +0 +5 +1\.0 +0\.20$/);
+  assert.equal(
+    out[5],
+    "  p1             inputs    bullets f scout   clean . scout   loose f scout",
+  );
+  assert.equal(out.length, 6, "a report read whole is a report");
+  const whole = (v: string): string =>
+    `${v}: 1 of 1 reports list no numbered entry under \`## Fixed\` or \`## Findings\`, so the judge read each whole: found counts there, and fixed, near and other read 0`;
+  assert.deepEqual(said, [whole("bullets"), whole("loose")]);
+  const asked = calls(env);
+  assert.equal(asked.length, 2, "the report that lists nothing under its headings found nothing");
+  assert.match(
+    asked[1]!.argv[1]!,
+    /^A code reviewer wrote the report below\. One fault was planted in the change it reviewed:\n\nan empty list crashes\n\nDoes the report identify .*\n\nThe second hunk drops the guard, so an empty list crashes\.$/s,
+  );
+  const cache = (v: string): string =>
+    readFileSync(join(state, "reviewer", "runs", v, "p1.judge.json"), "utf8");
+  assert.deepEqual(
+    [cache("bullets"), cache("clean"), cache("loose")],
+    ['{"match": 2}', '{"match": 0}', '{"match": 2}'],
+  );
+});
+
+test("review score adds a column per --calls, counted over every call the agent made", async () => {
+  const { repo, state, env } = world();
+  buildPlantState(state, { clean: "## Checked\n- a.ts, sound" });
+  const counts = named(["reads=^Read ", 'scouts=^Agent .*"scout"', "none=^Edit "], "calls");
+  const out = await reviewerCmdScore({ repo, calls: counts }, env, () => {});
+  assert.equal(
+    out[0],
+    "                      n found fixed  near other reads scouts none agents peak k turns  mins  $/run",
+  );
+  assert.match(
+    out[1]!,
+    /^clean +1 +0\.00 +0\.00 +0\.00 +0\.0 {3}1\.0 {4}1\.0 {2}0\.0 +1\.0 +0 +5 +1\.0 +0\.20$/,
+  );
+  const r = await jig(["review", "score", "--repo", repo, "--calls", "reads=^Read "], env);
+  assert.match(r.out[0]!, / other reads agents /);
+});
+
+test("where score says what it could not read, and what a session was refused", () => {
+  const { repo, state, env } = world();
+  buildExplorerState(state);
+  withReport(state, "nameless", "It is in the event handler, I think.");
+  withReport(state, "lineless", "lib/a.dart is the place.", {
+    permission_denials: [
+      { tool_name: "Bash", tool_input: { command: "tree -L 2 lib" } },
+      { tool_name: "LSP", tool_input: { operation: "hover" } },
+      { tool_name: "Bash", tool_input: { command: "fd handler" } },
+    ],
+  });
+  rmSync(join(state, "wt", "10"), { recursive: true });
+  const said: string[] = [];
+  const out = cmdScore({ repo }, env, (m) => said.push(m));
+  assert.match(out[3]!, /^lineless +1 +1\.00 +0\.50 .* 0\.00 +0\.00 +0\.0 /);
+  assert.match(out[4]!, /^nameless +1 +0\.00 +0\.00 /);
+  assert.deepEqual(said, [
+    "lineless: 1 of 1 reports name files with no line, so lineP, lineR and ptrs read 0 for them; a line is path:LINE",
+    "lineless: 3 calls were refused to its sessions (Bash 2, LSP 1), the first `Bash tree -L 2 lib`; a tool or a Bash(...) rule the job does not allow is added with --allow on run",
+    "nameless: 1 of 1 reports name no file of the checkout, so every column reads 0 for them; a pointer is a path from the repository root",
+    "1 of 3 cases have no checkout, so no pointer there was checked against a file and each reads 0; jig eval where run with the same agent files makes the checkouts again and asks nothing twice",
+  ]);
+});
+
+test("a premise report with no Answer section is read whole, and score says so", () => {
+  const { repo, state, env } = world();
+  buildExplorerState(state);
+  const d = join(state, "runs", "plain");
+  mkdirSync(d, { recursive: true });
+  writeFileSync(
+    join(d, "premise-30.jsonl"),
+    stream(resultOf("There is no removeEvent. deleteEvent does it.")),
+  );
+  writeFileSync(join(d, "premise-20.jsonl"), stream(resultOf("dropIt is in src/c.mts.")));
+  const said: string[] = [];
+  const out = cmdScore({ repo }, env, (m) => said.push(m));
+  assert.ok(out.includes("premise  plain: 1/2 name the real symbol in their Answer (missed: #20)"));
+  assert.deepEqual(said, [
+    "plain: 2 of 2 premise reports have no `## Answer` section, so the whole report was read for the real symbol",
+  ]);
+});
+
+test("where cases --types any keeps a title of any form", async () => {
+  const { repo, state, env } = world();
+  env.FAKE_PRS = JSON.stringify([
+    { number: 5, title: "Fix the change (b)", body: "", mergeCommit: { oid: head(repo) } },
+    { number: 6, title: "fix(skipped): the change", body: "", mergeCommit: { oid: head(repo) } },
+  ]);
+  const none = await jig(["where", "cases", "--repo", repo], env);
+  assert.deepEqual(none.err, ["· 1 cases in " + `${state}/cases.json, PRs #6–#6`]);
+  const any = await jig(
+    ["where", "cases", "--repo", repo, "--types", "any", "--skip-scopes", "skipped"],
+    env,
+  );
+  assert.deepEqual(any.err, [`· 1 cases in ${state}/cases.json, PRs #5–#5`]);
+  assert.equal(
+    JSON.parse(readFileSync(join(state, "cases.json"), "utf8"))[0].title,
+    "Fix the change (b)",
+  );
 });

@@ -1,6 +1,6 @@
 // args.mts: the one argument parser every verb uses.
 //
-//   import { allow, list, onlyFlags, parseArgs, text } from "../lib/args.mts";
+//   import { allow, list, named, onlyFlags, parseArgs, text } from "../lib/args.mts";
 //   const { pos, opts } = parseArgs(argv, { bool: ["json"], value: ["session"], list: ["paths"] });
 //
 // A bool flag is `--x`; `--x=no|false|0|off` turns it off. A value flag is `--x y` or
@@ -11,7 +11,8 @@
 // optional flag is true when bare and its `=` value when given (`--long`, `--long=1200`).
 // `--` ends the flags. An unknown flag, or a value flag with no value, throws UsageError, which
 // `main()` in cli.mts turns into exit 2. It replaced a parser per tool, and those
-// disagreed on `--x=y`.
+// disagreed on `--x=y`. `named` compiles the `NAME=REGEX` values of a flag that counts or
+// marks by pattern; it moved here from `jig sessions` when `jig eval` took the same shape.
 //
 // No dependencies: a fresh machine has no node_modules, and the verbs still run.
 
@@ -105,6 +106,23 @@ export const text = (opts: ParsedArgs["opts"], key: string): string | undefined 
   const v = opts[key];
   return typeof v === "string" ? v : undefined;
 };
+
+/** The `NAME=REGEX` values of one flag, compiled, in the order given. */
+export type Named = { name: string; rx: RegExp }[];
+
+/** `NAME=REGEX` values, compiled; a missing name or a pattern that does not compile is a UsageError. */
+export function named(values: string[], what: string): Named {
+  return values.map((v) => {
+    const eq = v.indexOf("=");
+    if (eq <= 0) throw new UsageError(`--${what} wants NAME=REGEX, got '${v}'`);
+    const name = v.slice(0, eq);
+    try {
+      return { name, rx: new RegExp(v.slice(eq + 1)) };
+    } catch (e) {
+      throw new UsageError(`--${what} ${name}: ${(e as Error).message}`);
+    }
+  });
+}
 
 /** A list or multi flag's values, or `[]` when it was not given. */
 export const list = (opts: ParsedArgs["opts"], key: string): string[] => {

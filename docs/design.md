@@ -147,6 +147,50 @@ and its cases are stable, the same cases ask whether a cheaper model holds:
 `jig eval … score --baseline` prints the paired difference with its interval, and the go
 is an interval that spans zero on accuracy beside one that does not on cost.
 
+### The two jobs the eval knows
+
+`jig eval` measures an agent file at a job, and it knows two: `where`, saying where in the
+code a change would be made, and `review`, catching a fault planted in a change. Both are
+helpers most setups that run agents have, and both have an answer a repository already
+holds or a person can plant in it. Each decision below was made on 2026-12-07, when the
+verb was opened to agents that are not its author's (§12).
+
+- **A job is named by what the agent is asked, never by an agent.** Until that day the
+  command line said `explorer` and `reviewer`, the names of two agent files of the
+  author's, and read only reports shaped like theirs. The old names are not kept as
+  aliases: a second spelling of every call is a second thing to keep true.
+- **What is a person's own is a flag, and its default is printed in the help.** The task
+  a session is handed (`--task`), a tool it may also call (`--allow`), which calls are
+  worth a column (`--calls`), which titles make a case (`--types`, `--skip-scopes`) and
+  which files are no answer (`--exclude`). No settings file holds them (§11): a flag is
+  said where the call is, and a variant's task and tools are kept beside its runs, so a
+  second `run` under the same name with another task is refused.
+- **The shape of a report is written down, and a report in another shape is still
+  measured where it can be.** A path that names a file of the checkout is a pointer
+  wherever it stands. A review that lists no numbered entry is handed to the judge whole,
+  so `found` is measured for it and the columns that need an entry are not. The headings
+  the finer columns read are documented and are not flags: a flag per heading would be a
+  parser for every report anyone writes, which is the open kind below.
+- **A zero is never silent.** What `score` could not read, a report that names no file,
+  a pointer with no line, a report read whole, a checkout that is gone, a call a session
+  was refused, it says on stderr with the count, the reason and what to change. The table
+  on stdout stays the answer. For runs made before that day it is the same bytes, but for
+  the one count of calls the scripts knew by a product's file names, which is a `--calls`
+  column now.
+- **An agent file is read as Claude Code reads one, as far as a headless session can be
+  handed it**: the prompt, and of the frontmatter the description, tools, model, effort
+  and turn limit. A file with no `tools` line gets every tool the job allows, and `run`
+  names any other key as left out, since a hook or a skill the agent counts on would
+  otherwise be missing without a word.
+- **No third job, and no open kind** where a person brings their own questions and
+  answers. Nobody has asked to measure one, and a rung is not built ahead of its use.
+  What it would take is known: a case is a task and an answer, and a score a function
+  of a report and that answer, which is where the two jobs already differ.
+- **What it does not show.** The numbers rank variants on one repository's cases and are
+  not a grade: `where` questions were written after the fix and often name identifiers,
+  a plant is one author's idea of a fault, and a handful of cases with one run each
+  shows that something moved and cannot rank two versions.
+
 ### Whether a skill fires
 
 A skill the plugin ships is reached through its description, so its third rung is a
@@ -245,7 +289,7 @@ the header is complete, and `--json` the line under the table states once.
 | `jig sections <file>` | words per section of a skill or an agent file, to set what the text spends against what runs exercise | a Markdown file | nothing |
 | `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |
 | `jig draw tree [--diff]` | a call, file or component tree from indented lines on stdin, two spaces a level and the comments in one column; `--diff` keeps a diff marker in the first column | stdin | nothing |
-| `jig eval <agent> cases \| run \| score \| clean` | measure an agent file against gold from a repository's merged changes, variant against variant | a repository, `claude -p` | the eval's state directory |
+| `jig eval where \| review cases \| run \| score \| clean` | measure an agent file at one of two jobs, variant against variant, on a repository's merged changes: `where` a change would be made, against the files and lines the merge changed, and `review`, by whether a planted fault is caught (§3, *The two jobs the eval knows*) | a repository, `gh`, `claude -p` | the eval's state directory |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA]` | lines of code in a tracked tree, by area and by language, as the panels `jig draw bars` draws: generated code left out, vendored code counted apart, tests counted in each area, `--files` for the lines per file of one area; the size signal of §3, for the audit's reading of a tool's shape. Areas come from a map on the machine, `~/.config/jig/loc/<repo>.json`, never from the repository | a repository, `cloc` | nothing |
 | `jig fires <result> [--baseline RESULT] [--rows]` | how often each skill fired when it should and when it should not, counted per skill from a plugin's fire cases (§3); `--baseline` for the paired difference against another result with its interval, `--rows` for the rows of the `fires` log | a result of `claude plugin eval` | nothing |
 
@@ -522,6 +566,10 @@ The rules the code under `src/` follows. Each has a file that shows it.
   verbs and skills. A person's tool lives in their product, their machine's
   configuration or a toolbox of their own, and jig gives it the record, the measure and
   the method.
+- **An eval for any job.** `jig eval` knows two jobs and no open kind where a person
+  brings their own questions and answers (§3, *The two jobs the eval knows*). Not taken
+  on 2026-12-07: nobody had asked to measure a third job, and a measure built before its
+  first use is a guess about what a case and a score are.
 - **A runner of jig's own for skills.** `claude plugin eval` already starts the isolated
   session, grades on the tool call and prices the run, and it is the harness's own, so
   it follows the harness when the way skills are listed changes. jig reads its result
@@ -543,7 +591,9 @@ the three is needed to use jig.
 - The verbs of round one are ports of the Python scripts of the `retro` and
   `impact-recap` skills in the author's machine-configuration repository, which is
   private: `runlog.py`, `sessions.py`, `sections.py`, `bars.py`, `session-cost.py`. Round
-  two ports `eval/explorer.py` and `eval/reviewer.py` from the same place.
+  two ports `eval/explorer.py` and `eval/reviewer.py` from the same place: `jig eval`
+  reads the state they wrote and prints what they printed, and its tests hold it to
+  their tables byte for byte. Their two names were its command line until 2026-12-07.
 - The CLI shape, the install as a clone, the plugin from the repository, the contract
   test and the gate enforced three ways are those of
   [cairn](https://github.com/sandstrom99/cairn), the author's worklist for coding
@@ -601,6 +651,23 @@ the three is needed to use jig.
   three with the list in the tool's own text; those ran on a home with no session in it,
   where an arm that probed first rightly made no mark, and the scaffold was changed for
   it. The traces are kept on the machine that ran them.
+- That an agent file not the author's is measured from the help and the README alone
+  (§3, *The two jobs the eval knows*) was tried on 2026-12-07, on Sonnet, on this
+  repository's own merged pull requests with a throwaway state directory; how it is
+  counted was written down before any result was read. By hand first. A locator that
+  names each file in bold with its line in words read 0.47 file recall on four cases and
+  0 on the line columns, with one line on stderr saying why, and the same prompt asked
+  for `path:LINE` read 0.28 line recall. A reviewer that reports under priority headings
+  was read whole by the judge and found both of two plants; the verb as it stood before
+  scored the same two runs as found 0.00, "no report". A second reviewer written to the
+  documented entries filled `fixed` and `near`. Then a fresh headless session was given
+  two agent files and told to use only `jig eval --help` and the README: it reached both
+  tables in 18 tool calls, with no `jig eval` call failing and no file under `src/`
+  opened, wrote its one plant by hand, and named what the texts had not told it, of which
+  how to find a merge commit went into the help. One run of each shows the walk can be
+  made and ranks nothing. On a copy of the author's own eval state, `score` for both jobs
+  printed the same tables before and after, byte for byte, the review table with the
+  scripts' one count given as `--calls`, and asked the judge nothing.
 - The size signal of §3 is the `loc` skill of the machine-configuration repository,
   whose script `jig loc` ported on 2026-10-27 with its JSON held equal to the script's;
   the skill names the verb since. The signals and the agent questions were set down the

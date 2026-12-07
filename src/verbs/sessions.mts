@@ -40,7 +40,7 @@
 // paths, for `jig cost`; --bars prints the panels `jig draw bars` draws; --json prints
 // every session and the summary.
 
-import { type ArgSpec, onlyFlags, parseArgs } from "../lib/args.mts";
+import { type ArgSpec, type Named, named, onlyFlags, parseArgs } from "../lib/args.mts";
 import { UsageError, answer, say, warn } from "../lib/cli.mts";
 import { fixed, general, median, repr, roundHalfEven, sum } from "../lib/format.mts";
 import { float, lstrip, rstrip } from "../lib/text.mts";
@@ -91,22 +91,6 @@ const bump = (c: Counter, k: string, n = 1): void => void c.set(k, (c.get(k) ?? 
 /** `Counter.most_common`: by count, descending, ties kept in first-seen order. */
 const mostCommon = (c: Counter, n?: number): [string, number][] =>
   [...c].sort((a, b) => b[1] - a[1]).slice(0, n);
-
-export type Named = { name: string; rx: RegExp }[];
-
-/** `NAME=REGEX` values, compiled; a missing name or a pattern that does not compile is a UsageError. */
-export function named(values: string[], what: string): Named {
-  return values.map((v) => {
-    const eq = v.indexOf("=");
-    if (eq <= 0) throw new UsageError(`--${what} wants NAME=REGEX, got '${v}'`);
-    const name = v.slice(0, eq);
-    try {
-      return { name, rx: new RegExp(v.slice(eq + 1)) };
-    } catch (e) {
-      throw new UsageError(`--${what} ${name}: ${(e as Error).message}`);
-    }
-  });
-}
 
 /** Hits of `rx` in `t`, counted as Python's `findall` counts them. */
 const hits = (rx: RegExp, t: string): number => t.match(rx)?.length ?? 0;

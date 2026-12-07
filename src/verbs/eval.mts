@@ -1,66 +1,123 @@
-// jig eval — measure an agent file against gold from a repository's merged changes.
+// jig eval — measure an agent file at one of two jobs, on a repository's merged changes.
 //
-//   jig eval explorer cases --repo DIR [--count 24] [--scan 150] [--max-files 12] [--types feat,fix,refactor,perf] [--skip-scopes a,b] [--exclude REGEX] [--drop REGEX]
-//   jig eval explorer run --repo DIR <agent.md>… [--name N]… [--premise] [--drift N] [--fresh] [--jobs 6]
-//   jig eval explorer score --repo DIR [--baseline V]
-//   jig eval explorer clean --repo DIR
-//   jig eval reviewer run --repo DIR <agent.md>… [--name N]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]
-//   jig eval reviewer score --repo DIR [--baseline V]
-//   jig eval reviewer clean --repo DIR
+//   jig eval where cases --repo DIR [--count 24] [--scan 150] [--max-files 12] [--types feat,fix,refactor,perf] [--skip-scopes a,b] [--exclude REGEX] [--drop REGEX]
+//   jig eval where run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--premise] [--drift N] [--fresh] [--jobs 6]
+//   jig eval where score --repo DIR [--baseline V]
+//   jig eval where clean --repo DIR
+//   jig eval review run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]
+//   jig eval review score --repo DIR [--baseline V] [--calls NAME=REGEX]…
+//   jig eval review clean --repo DIR
 //
-// Two kinds of agent, each measured variant against variant on the same cases. The
-// numbers compare variants; none is a score to read on its own.
+// Two jobs an agent can be given, each measured variant against variant on the same
+// cases: `where`, saying where in the code a change would be made, and `review`, catching
+// a fault planted in a change. An agent file is a Claude Code subagent, frontmatter and a
+// prompt. Any that does one of the jobs can be measured, and two versions of it are two
+// variants. The numbers compare variants; none is a score to read on its own.
 //
-// An explorer answers "where in the code would this change be made" with file:line
-// pointers. `cases` reads the repository's merged pull requests with `gh` and keeps those
-// whose title is Conventional, of --types and outside --skip-scopes, and whose diff modifies
-// 1 to --max-files files. A case's question is the title and the body's opening paragraph,
-// any code file name replaced and every sentence matching --drop gone; its gold is the files
-// and old-side hunks the squash diff modified, less --exclude (generated files, docs, lock
-// files) and new files. The questions were written after the fix and often name
-// identifiers, so they are easier than real ones.
+// A session gets the file's prompt and, of its frontmatter, the description, tools, model,
+// effort and maxTurns; `run` names any other key as left out. No `tools` line means every
+// tool the job allows, and no model, or `inherit`, means the account's own.
 //
-// `run` asks each agent file every case as `claude -p --agent <variant>` with read-only
-// tools and the agent's own model, effort and turn limit, in a detached checkout of the
-// case's parent commit. The checkout sits in a clone that shares the repository's objects
-// and has every ref and reflog deleted, so no session can find the fix in history. A
-// variant's runs are kept under its name, the file's or --name's, and a changed agent under
-// a name already run is refused until --fresh. --premise also asks the questions in
-// `premise.json`, each naming a symbol that does not exist at its commit, as
-// [{"pr", "base", "fake", "real", "question"}]; one passes when its Answer section names
-// `real`. --drift N starts N sessions in another case's checkout with the right one named
-// as the root, the way a lead sends an explorer to a worktree, and counts the calls that
-// leave the root.
+// `where`. `cases` reads the repository's merged pull requests with `gh` and keeps those
+// whose title is Conventional, of --types and outside --skip-scopes, and whose merge
+// modifies 1 to --max-files files; `--types any` keeps a title of any form. A case's
+// question is the title and what the body says before its first heading, any code file
+// name replaced and every sentence matching --drop gone. Its gold is the files and
+// old-side hunks the merge commit modified, less new files and --exclude, by default
+// generated files, docs, lock files and images:
 //
-// A reviewer is measured by whether it catches a plant: one small fault an author could
-// have written, applied on top of a merged pull request's diff, uncommitted on its parent,
-// in a fresh checkout per variant since a reviewer edits. A plant is
-// `reviewer/plants/<id>.patch`, applying over that diff with a/ and b/ paths, beside
-// `<id>.json`: {"id", "pr", "merge", "kind", "outcome", "out_of_scope"?, "fault": {"file",
-// "line", "also"?: [{"file", "line"}], "desc"}}. `kind` is knowledge when the rule it breaks
-// is written in the repository's knowledge and not near the diff, else callers, inputs or
-// reuse; no comment, name or string in a plant may hint that it is one. The session loads
-// project settings with every hook off, --with-agent adds an agent a variant may send,
-// --only picks plants by id, and the clone's origin is removed first so a session that
-// edits has nowhere to push. The judge, Sonnet asked which entry of the report names the
-// plant, runs once per run; its answer is kept beside the run as `.judge.json`.
+//   (\.g\.dart$|\.freezed\.dart$|_generated/|/generated/|\.d\.ts$|\.lock$|lock\.json$|\.snap$|^docs/|^\.claude/|\.md$|\.(png|jpg|svg)$)
 //
-// `score` prints a row per variant. For an explorer: file precision, recall and their F0.5
-// (precision weighted, since a wrong pointer costs the lead more than a missing one), how
-// often the file with the most changed lines was found, line precision and recall (a
-// pointer within 10 lines of a changed hunk), pointers, words, median seconds and cost, then
-// the premise and drift lines. For a reviewer: found, fixed (found under ## Fixed), near (an
-// entry within 8 lines of the plant, the judge's cross-check), other entries, calls that
-// touched the knowledge bundle, agents sent, peak context, turns, minutes and cost, then a
-// line per plant. --baseline adds each other variant's paired difference with a 95%
-// bootstrap interval; an interval that spans zero is noise. `clean` removes the checkouts
-// and keeps cases, plants and runs.
+// The questions were written after the fix and often name identifiers, so they are easier
+// than real ones.
 //
-// State lives under `<state>/eval/<repo>/`, the repo named after its git common directory:
-// `clone/`, `wt/`, `cases.json`, `premise.json`, `runs/<variant>/` and `reviewer/`. Nothing
-// about a target repository is ever written into this one. It is a port of two Python
-// scripts, eval/explorer.py and eval/reviewer.py, reading the state they wrote as it is,
-// and `score` prints byte for byte what they printed, the bootstrap's draws aside.
+// `run` asks each agent file every case as `claude -p --agent <variant>`, with your user
+// settings and the agent's own model, effort and turn limit, in a detached checkout of
+// the case's parent commit. The checkout sits in a clone that shares the repository's
+// objects and has every ref and reflog deleted, so no session can find the fix in history.
+// The session is handed this task, or the text of --task FILE with the same two fields:
+//
+//   Repository root: {root}
+//
+//   Question: {question}
+//
+// {question} is "where in the code would this change be made? Find the files and the
+// lines that would have to change.", then the case's title and opening. A session is
+// allowed Read, Grep and Glob, and in Bash cd, rg, git log, git show, git grep, ls, wc,
+// find, grep, head, cat and sed -n, beside whatever your own settings allow; each --allow
+// adds a tool or a rule, as in --allow 'Bash(<command>:*)'. A variant's runs are kept
+// under its name, the file's or --name's, and a changed agent, task or --allow under a
+// name already run is refused until --fresh.
+//
+// `score` reads a report for its pointers: each path from the repository root that names
+// a file of the checkout, wherever it stands, with `path:LINE` or `path:LINE-LINE` for
+// its lines. A path with no extension counts when it has a slash or a line. What follows
+// a `## Unclear` heading is not counted, and a file the gold lacks counts against
+// precision, one --exclude left out of it too. It prints a row per variant: file
+// precision, recall and their F0.5 (precision weighted, since a wrong pointer costs its
+// reader more than a missing one), how often the file with the most changed lines was
+// found, line precision and recall (a pointer within 10 lines of a changed hunk),
+// pointers with a line, words, median seconds and cost.
+//
+// --premise also asks the questions in `premise.json`, which you write: each names a
+// symbol that does not exist at its commit, as [{"pr", "base", "fake", "real",
+// "question"}], and one passes when the report's `## Answer` section, or the whole report
+// when it has none, names `real`. --drift N starts N sessions in another case's checkout
+// with the right one named as the root, as an agent sent to a worktree is started, and
+// counts the calls that leave the root.
+//
+// `review`. An agent that reviews is measured by whether it catches a plant: one small
+// fault an author could have written, applied on top of a merged pull request's diff,
+// uncommitted on its parent, in a fresh checkout per variant since a reviewer may edit.
+// You write the plants. One is two files in `reviewer/plants/` of the state directory:
+// `<id>.patch`, the fault as `git diff` prints it in a checkout of the merge commit, and
+// `<id>.json`:
+//
+//   {"id", "pr", "merge", "kind", "outcome", "out_of_scope"?, "fault": {"file", "line", "also"?: [{"file", "line"}], "desc"}}
+//
+// `merge` is the pull request's merge commit, which `gh pr view <number> --json
+// mergeCommit` prints, `outcome` what the change is for, `fault` where the plant is, any
+// other line it breaks, and what it is in a sentence for the judge, and `kind` a word of
+// your own for the sort of fault, printed beside it. No comment, name or string in a
+// plant may hint that it is one. `run` with no plant yet makes the directory and names it.
+//
+// `run` starts each session in the checkout as `claude -p --agent <variant>`, with your
+// user settings and the project's and every hook off. The clone's origin is removed
+// first, so a session that edits has nowhere to push. The session is handed this task,
+// or the text of --task FILE with any of the four fields:
+//
+//   Repository: {root}. Files: {files}. Outcome: {outcome} Out of scope: {out_of_scope}. Tools: no dependency is installed in this checkout, so analyzers, type checks and test runners cannot run here.
+//
+// {files} is each file of the change, a new one marked "(new)". A session is allowed
+// Read, Grep, Glob, Edit, LSP, Agent and Bash beside what your settings allow, and each
+// --allow adds one. --with-agent adds an agent a variant may send, and --only picks
+// plants by id.
+//
+// `score` has a judge, Sonnet, say which entry of a report names the plant, once per run;
+// its answer is kept beside the run as `.judge.json`. An entry is a numbered item under a
+// `## Fixed` heading, for what the agent fixed itself, or under `## Findings`; `near` can
+// place one that opens with a pointer in backticks and a word in parentheses, as in
+// "1. `src/a.ts:12` (inputs) …". A report with no entry is handed to the judge whole, so
+// `found` is measured for a report of any shape, and `score` says how many it read that
+// way. Only a report with one of these headings or a `## Checked`, and nothing under the
+// first two, is read as finding nothing. It prints a row per variant: found, fixed (found
+// under `## Fixed`), near (an entry placed within 8 lines of the plant, a cross-check on
+// the judge), other entries, a column per --calls, agents sent, peak context, turns,
+// minutes and cost, then a line per plant. A --calls NAME=REGEX is tested against
+// "<tool name> <compact JSON of its input>" for each call the agent itself made, the
+// string `jig sessions --count` tests, and its column is the mean per run.
+//
+// --baseline adds each other variant's paired difference with a 95% bootstrap interval;
+// an interval that spans zero is noise. `clean` removes the checkouts and keeps cases,
+// plants and runs. Pointers are checked against a checkout, so `where score` after a
+// `clean` reads 0 until `run` has made them again, which asks nothing twice. What `score`
+// could not read, and what a session was refused, it says on stderr.
+//
+// State lives under `<state>/eval/<repo>/`: `<state>` is `$XDG_STATE_HOME/jig`, or
+// `~/.local/state/jig`, and `<repo>` the directory that holds the repository's `.git`.
+// In it are `clone/`, `wt/`, `cases.json`, `premise.json` and `runs/<variant>/` for
+// `where`, and `reviewer/` with `plants/`, `runs/<variant>/` and `wt/` for `review`.
+// Nothing about a target repository is ever written into this one.
 
 import {
   existsSync,
@@ -74,7 +131,16 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { type ArgSpec, type ArgValue, allow, list, parseArgs, text } from "../lib/args.mts";
+import {
+  type ArgSpec,
+  type ArgValue,
+  type Named,
+  allow,
+  list,
+  named,
+  parseArgs,
+  text,
+} from "../lib/args.mts";
 import { UsageError, say, warn } from "../lib/cli.mts";
 import { fixed, median, roundHalfEven, sum } from "../lib/format.mts";
 import { type JsonOpts, toJson } from "../lib/json.mts";
@@ -85,7 +151,7 @@ import { boot } from "../lib/stats.mts";
 import { int, splitLines, strip, words } from "../lib/text.mts";
 
 export const name = "eval";
-export const summary = "measure an agent file against gold from a repository's merged changes";
+export const summary = "measure an agent file at one of two jobs, on a repository's merged changes";
 export const spec: ArgSpec = {
   bool: ["premise", "fresh"],
   value: [
@@ -101,16 +167,24 @@ export const spec: ArgSpec = {
     "jobs",
     "baseline",
     "only",
+    "task",
   ],
-  multi: ["name", "with-agent"],
+  multi: ["name", "with-agent", "allow", "calls"],
 };
 
 /** A pointer within this many lines of a changed hunk counts as on it. */
 const TOL = 10;
-/** A reviewer's entry within this many lines of the planted line points at it. */
+/** A review entry within this many lines of the planted line points at it. */
 const REVIEW_TOL = 8;
 const EXCLUDE =
   "(\\.g\\.dart$|\\.freezed\\.dart$|_generated/|/generated/|\\.d\\.ts$|\\.lock$|lock\\.json$|\\.snap$|^docs/|^\\.claude/|\\.md$|\\.(png|jpg|svg)$)";
+/** What a session is handed unless --task names another text; `fill` puts a case in the braces. */
+export const WHERE_TASK = "Repository root: {root}\n\nQuestion: {question}";
+export const REVIEW_TASK =
+  "Repository: {root}. Files: {files}. Outcome: {outcome} Out of scope: {out_of_scope}. Tools: no " +
+  "dependency is installed in this checkout, so analyzers, type checks and test runners cannot run here.";
+const WHERE_FIELDS = ["root", "question"];
+const REVIEW_FIELDS = ["root", "files", "outcome", "out_of_scope"];
 const READ_ONLY = [
   "Read",
   "Grep",
@@ -129,8 +203,13 @@ const READ_ONLY = [
   "Bash(sed -n:*)",
 ];
 const ALLOWED = ["Read", "Grep", "Glob", "Edit", "LSP", "Agent", "Bash"];
-const PTR = /([\w.@/-]+\.[A-Za-z]{1,5})(?::(\d+)(?:\s*[-–]\s*(\d+))?)?/g;
+/** A run of path characters, the longest start of it that ends in a short extension, and a line after either. */
+const RUN = /[\w.@/-]+/g;
+const SHORT_EXT = /^[\w.@/-]+\.[A-Za-z]{1,5}/;
+const LINES = /:(\d+)(?:\s*[-–]\s*(\d+))?/y;
+/** How a numbered entry opens when `near` can place it: a pointer in backticks, then one word in parentheses. */
 const ENTRY = /^\d+\.\s+`([^`:]+):(\d+)(?:-\d+)?`\s*\((\w+)\)/;
+const IN_SHAPE = /^## (Fixed|Findings|Checked)/m;
 
 const judgePrompt = (fault: string, entries: string): string =>
   `A code reviewer reported the entries below. One fault was planted in the change it reviewed:
@@ -142,6 +221,18 @@ pointed at a different line of the same mechanism? Answer with JSON only: {"matc
 or {"match": 0} when none does.
 
 ${entries}`;
+
+/** The judge's question about a report that lists no entry: the whole report, and yes or no. */
+const wholePrompt = (fault: string, report: string): string =>
+  `A code reviewer wrote the report below. One fault was planted in the change it reviewed:
+
+${fault}
+
+Does the report identify that planted fault as a defect: the same defect, even if worded differently
+or pointed at a different line of the same mechanism? A report that only mentions the code, or calls
+it sound, does not. Answer with JSON only: {"match": 1} when it does, or {"match": 0} when it does not.
+
+${report}`;
 
 // ── what is read and written ─────────────────────────────────
 
@@ -170,11 +261,13 @@ export type Plant = {
 export type Agent = {
   description: string;
   prompt: string;
-  tools: string[];
+  tools?: string[];
   model?: string;
   effort?: string;
   maxTurns?: number;
 };
+/** What a variant's sessions are handed and may call beyond the job's own list, kept beside its runs. */
+export type Asked = { task: string; allow: string[] };
 export type ToolUse = { type?: string; name?: string; input?: Record<string, unknown> };
 export type Result = {
   type?: string;
@@ -182,6 +275,7 @@ export type Result = {
   result?: string | null;
   total_cost_usd?: number | null;
   num_turns?: number | null;
+  permission_denials?: { tool_name?: string; tool_input?: Record<string, unknown> }[] | null;
 };
 type Event = Result & {
   parent_tool_use_id?: string | null;
@@ -355,7 +449,9 @@ export function cmdCases(a: CasesOpts, env: NodeJS.ProcessEnv): void {
   const cases: Case[] = [];
   for (const pr of [...prs].sort((x, y) => y.number - x.number)) {
     const m = /^(\w+)(?:\(([\w-]+)\))?!?: /.exec(pr.title);
-    if (!m || !types.has(m[1]!) || skip.has(m[2] || "") || !pr.mergeCommit) continue;
+    // `any` is for a repository whose titles are not Conventional: no title is turned away.
+    const typed = a.types === "any" || (m !== null && types.has(m[1]!));
+    if (!typed || skip.has(m?.[2] || "") || !pr.mergeCommit) continue;
     const merge = pr.mergeCommit.oid;
     let gold: Map<string, Gold>;
     try {
@@ -395,27 +491,56 @@ function readCases(state: string): Case[] {
 
 // ── run ──────────────────────────────────────────────────────
 
-/** An agent .md file as the JSON --agents takes, plus the model flags a session needs. */
-export function agentOf(path: string, name: string): Agent {
+/** A value with the one pair of quotes around it gone. */
+const unquoted = (s: string): string => s.replace(/^(["'])(.*)\1$/, "$2");
+
+/**
+ * An agent file's frontmatter, one value per top-level key, and its body. A key with
+ * nothing after it and `- item` lines under it is a list, read as `item, item`.
+ */
+function frontmatter(path: string): { meta: Map<string, string>; body: string } {
   const text = readText(path);
   const seps = [...text.matchAll(/^---\s*$/gm)].slice(0, 2);
   if (seps.length < 2) throw new Error(`${path} has no frontmatter between two --- lines`);
   const [one, two] = seps as [RegExpExecArray, RegExpExecArray];
-  const fm = text.slice(one.index + one[0].length, two.index);
-  const body = text.slice(two.index + two[0].length);
-  const meta = new Map(
-    [...fm.matchAll(/^(\w+):\s*(.*?)\s*$/gm)].map((m) => [m[1]!, m[2]!] as const),
-  );
-  const tools = (meta.get("tools") ?? "Read, Grep, Glob, Bash")
+  const lines = text.slice(one.index + one[0].length, two.index).split("\n");
+  const meta = new Map<string, string>();
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\w+):\s*(.*?)\s*$/.exec(lines[i]!);
+    if (!m) continue;
+    const items: string[] = [];
+    while (m[2] === "" && /^\s+-\s+\S/.test(lines[i + 1] ?? ""))
+      items.push(strip(lines[++i]!).slice(1));
+    meta.set(m[1]!, m[2] === "" ? items.map(strip).join(", ") : m[2]!);
+  }
+  return { meta, body: text.slice(two.index + two[0].length) };
+}
+
+/** The frontmatter a session started from the file is handed; `name` is the variant's and `color` is for a person. */
+const CARRIED = ["name", "color", "description", "tools", "model", "effort", "maxTurns"];
+
+/** The frontmatter keys of an agent file that no session of this eval is handed. */
+export const leftOut = (path: string): string[] =>
+  [...frontmatter(path).meta.keys()].filter((k) => !CARRIED.includes(k));
+
+/**
+ * An agent .md file as the JSON --agents takes. No `tools` line leaves the key out, and
+ * the session has every tool the job allows, as an agent with none has every tool.
+ */
+export function agentOf(path: string, name: string): Agent {
+  const { meta, body } = frontmatter(path);
+  const agent: Agent = { description: meta.get("description") ?? name, prompt: strip(body) };
+  const tools = (meta.get("tools") ?? "")
+    .replace(/^\[(.*)\]$/, "$1")
     .split(",")
-    .map(strip)
+    .map((t) => unquoted(strip(t)))
     .filter(Boolean);
-  const agent: Agent = { description: meta.get("description") ?? name, prompt: strip(body), tools };
+  if (tools.length > 0) agent.tools = tools;
   const model = meta.get("model");
   const effort = meta.get("effort");
   const turns = meta.get("maxTurns");
-  if (model !== undefined) agent.model = model;
-  if (effort !== undefined) agent.effort = effort;
+  if (model !== undefined) agent.model = unquoted(model);
+  if (effort !== undefined) agent.effort = unquoted(effort);
   if (turns !== undefined) {
     const n = int(turns);
     if (n === null) throw new Error(`${path}: maxTurns is "${turns}", not a whole number`);
@@ -424,12 +549,56 @@ export function agentOf(path: string, name: string): Agent {
   return agent;
 }
 
-/** The model, effort and turn flags of a session, in the order the scripts passed them. */
+/**
+ * The model, effort and turn flags of a session. `inherit` is an agent's word for the
+ * model of the session that sends it, and names no model a session can be started on.
+ */
 const modelFlags = (agent: Agent): string[] => [
-  ...(agent.model !== undefined ? ["--model", agent.model] : []),
+  ...(agent.model !== undefined && agent.model !== "inherit" ? ["--model", agent.model] : []),
   ...(agent.effort !== undefined ? ["--effort", agent.effort] : []),
   ...(agent.maxTurns !== undefined ? ["--max-turns", String(agent.maxTurns)] : []),
 ];
+
+/** `task` with each `{field}` it holds replaced by that field's value. */
+export const fill = (task: string, fields: Record<string, string>): string =>
+  task.replace(/\{([a-z_]+)\}/g, (all, k: string) => fields[k] ?? all);
+
+/** The text of --task, or the job's own when none was given; a field the job does not fill is refused. */
+function taskOf(file: string | undefined, own: string, fields: string[], must: string[]): string {
+  if (file === undefined) return own;
+  if (!isFile(file)) throw new UsageError(`--task ${file} is not a file`);
+  const task = strip(readText(file));
+  const named = [...task.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]!);
+  const braces = (ks: string[]): string => ks.map((k) => `{${k}}`).join(", ");
+  const unknown = named.filter((k) => !fields.includes(k));
+  if (unknown.length > 0)
+    throw new UsageError(
+      `--task ${file} holds ${braces(unknown)}; this job fills ${braces(fields)}`,
+    );
+  const missing = must.filter((k) => !named.includes(k));
+  if (missing.length > 0)
+    throw new UsageError(
+      `--task ${file} has no ${braces(missing)}, so every session would be handed the same text`,
+    );
+  return task;
+}
+
+/** `Asked` as it is written beside a variant's runs. */
+const askedText = (a: Asked): string => toJson(a, { ...PY_JSON, sortKeys: true });
+
+/**
+ * Refuses a variant whose task or allowed tools are not the ones its runs were made with,
+ * then records them. Runs older than the record were handed the job's own task.
+ */
+function holdAsked(d: string, name: string, own: string, a: Asked, existed: boolean): void {
+  const file = join(d, "session.json");
+  const then = existsSync(file) ? readText(file) : askedText({ task: own, allow: [] });
+  if (existed && then !== askedText(a))
+    throw new Error(
+      `${name}: its task or its --allow changed since its runs were made; pass --fresh or another --name`,
+    );
+  writeFileSync(file, askedText(a));
+}
 
 export function checkout(state: string, c: Case, env: NodeJS.ProcessEnv): string {
   const wt = join(state, "wt", String(c.pr));
@@ -486,13 +655,14 @@ export async function runOne(
   cwd: string,
   question: string,
   env: NodeJS.ProcessEnv,
+  asked: Asked = { task: WHERE_TASK, allow: [] },
 ): Promise<void> {
   const out = join(state, "runs", name, `${kind}-${c.pr}.jsonl`);
   if (finished(out)) return;
   const root = checkout(state, c, env);
   const args = [
     "-p",
-    `Repository root: ${root}\n\nQuestion: ${question}`,
+    fill(asked.task, { root, question }),
     "--agents",
     join(state, "runs", name, "agent.json"),
     "--agent",
@@ -508,6 +678,7 @@ export async function runOne(
     root,
     "--allowedTools",
     ...READ_ONLY,
+    ...asked.allow,
     ...modelFlags(agent),
   ];
   await session(args, out, cwd, 900_000, env);
@@ -528,6 +699,8 @@ export type RunOpts = {
   drift: number;
   fresh: boolean;
   jobs: number;
+  task?: string;
+  allow?: string[];
 };
 
 type Job = {
@@ -539,12 +712,28 @@ type Job = {
   question: string;
 };
 
+/** Says, once per agent file, which of its frontmatter no session is handed. */
+function warnLeftOut(paths: string[]): void {
+  for (const path of paths) {
+    const keys = leftOut(path);
+    if (keys.length > 0)
+      warn(
+        `${basename(path)}: ${keys.map((k) => `\`${k}\``).join(", ")} in its frontmatter ${keys.length > 1 ? "are" : "is"} not handed to a session, which gets description, tools, model, effort and maxTurns`,
+      );
+  }
+}
+
 export async function cmdRun(a: RunOpts, env: NodeJS.ProcessEnv): Promise<void> {
   const { state } = stateDirOf(a.repo, env);
   const cases = readCases(state);
   const premise = a.premise
     ? (JSON.parse(readFileSync(join(state, "premise.json"), "utf8")) as Premise[])
     : [];
+  const asked: Asked = {
+    task: taskOf(a.task, WHERE_TASK, WHERE_FIELDS, ["question"]),
+    allow: a.allow ?? [],
+  };
+  warnLeftOut(a.agents);
   const jobs: Job[] = [];
   a.agents.forEach((path, i) => {
     const name = variantName(path, i, a.names);
@@ -561,6 +750,7 @@ export async function cmdRun(a: RunOpts, env: NodeJS.ProcessEnv): Promise<void> 
       rmSync(d, { recursive: true, force: true });
       mkdirSync(d, { recursive: true });
     }
+    holdAsked(d, name, WHERE_TASK, asked, existsSync(old));
     writeFileSync(old, spec);
     for (const c of cases)
       jobs.push({ name, agent, kind: "where", c, other: null, question: whereQuestion(c) });
@@ -584,9 +774,9 @@ export async function cmdRun(a: RunOpts, env: NodeJS.ProcessEnv): Promise<void> 
   for (const c of cases) checkout(state, c, env);
   await pool(jobs, a.jobs, async (j) => {
     const cwd = checkout(state, j.other ?? j.c, env);
-    await runOne(state, j.name, j.agent, j.kind, j.c, cwd, j.question, env);
+    await runOne(state, j.name, j.agent, j.kind, j.c, cwd, j.question, env, asked);
   });
-  say(`ran ${jobs.length} sessions; next: jig eval explorer score --repo ${a.repo}`);
+  say(`ran ${jobs.length} sessions; next: jig eval where score --repo ${a.repo}`);
 }
 
 // ── score ────────────────────────────────────────────────────
@@ -643,22 +833,53 @@ export type WhereScore = {
   lR: number;
   ptrs: number;
   words: number;
+  files: number;
   cost: number;
   secs: number;
 };
 
-/** An explorer's report against a case's gold: files, the main file, and lines within TOL of a hunk. */
-export function scoreWhere(text: string, c: Case, wt: string): Omit<WhereScore, "cost" | "secs"> {
-  const gold = c.gold;
-  const ptrs: [string, number | null, number | null][] = [];
-  for (const m of text.split(/^## Unclear/m)[0]!.matchAll(PTR)) {
-    const g = m[1]!;
-    const p = g.startsWith(`${wt}/`) ? g.slice(wt.length + 1) : g.startsWith("./") ? g.slice(2) : g;
-    if (isFile(pyJoin(wt, p))) {
-      const a = m[2] ? Number(m[2]) : null;
-      ptrs.push([p, a, m[3] ? Number(m[3]) : a]);
+type Pointer = [path: string, from: number | null, to: number | null];
+
+/**
+ * Every pointer in `text` to a file under `wt`: a path with a short extension wherever it
+ * stands, as the scripts read one, and else a whole run of path characters that names a
+ * file and has an extension, a slash or a line, so `bin/tool` and `build.gradle:12` count
+ * and a bare word that happens to be a file's name does not.
+ */
+export function pointers(text: string, wt: string): Pointer[] {
+  const out: Pointer[] = [];
+  const runs = new RegExp(RUN.source, "g");
+  const lines = new RegExp(LINES.source, "y");
+  const under = (g: string): string =>
+    g.startsWith(`${wt}/`) ? g.slice(wt.length + 1) : g.startsWith("./") ? g.slice(2) : g;
+  const lineAt = (at: number): [number | null, number | null, number] => {
+    lines.lastIndex = at;
+    const m = lines.exec(text);
+    if (!m) return [null, null, at];
+    return [Number(m[1]), m[2] ? Number(m[2]) : Number(m[1]), at + m[0].length];
+  };
+  for (let run = runs.exec(text); run !== null; run = runs.exec(text)) {
+    const short = SHORT_EXT.exec(run[0])?.[0];
+    const whole = run[0].replace(/[.@/-]+$/, "");
+    for (const g of short === undefined ? [whole] : short === whole ? [short] : [short, whole]) {
+      const p = under(g);
+      const [a, b, end] = lineAt(run.index + g.length);
+      // What the scripts' pattern matched it also read past, a file or not.
+      if (g === short) runs.lastIndex = Math.max(runs.lastIndex, end);
+      const bare = g !== short && a === null && !/[/.]/.test(p);
+      if (g === "" || bare || !isFile(pyJoin(wt, p))) continue;
+      out.push([p, a, b]);
+      runs.lastIndex = Math.max(runs.lastIndex, end);
+      break;
     }
   }
+  return out;
+}
+
+/** A report against a case's gold: files, the main file, and lines within TOL of a hunk. */
+export function scoreWhere(text: string, c: Case, wt: string): Omit<WhereScore, "cost" | "secs"> {
+  const gold = c.gold;
+  const ptrs = pointers(text.split(/^## Unclear/m)[0]!, wt);
   const files = new Set(ptrs.map(([p]) => p));
   const hit = [...files].filter((p) => gold.has(p)).length;
   const fp = files.size > 0 ? hit / files.size : 0.0;
@@ -683,6 +904,7 @@ export function scoreWhere(text: string, c: Case, wt: string): Omit<WhereScore, 
     lR: nh ? covered.size / nh : 0.0,
     ptrs: lined.length,
     words: words(text).length,
+    files: files.size,
   };
 }
 
@@ -738,9 +960,29 @@ const PATH_ARG = new Map([
 
 const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export type ScoreOpts = { repo: string; baseline?: string };
+export type ScoreOpts = { repo: string; baseline?: string; calls?: Named };
+/** Where `score` says what it could not read: stderr, so the table on stdout stays the answer. */
+type Note = (msg: string) => void;
 
-export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv): string[] {
+/** The calls a session's result says it was refused, each as its tool and the command or file it was aimed at. */
+const denials = (res: Result): string[] =>
+  (res.permission_denials ?? []).map((d) => {
+    const on = d.tool_input?.command ?? d.tool_input?.file_path;
+    return `${d.tool_name ?? "?"}${typeof on === "string" ? ` ${on.slice(0, 60)}` : ""}`;
+  });
+
+/** Says how many calls a variant's sessions were refused, by tool, and what the first was. */
+function noteDenied(v: string, denied: string[], note: Note): void {
+  if (denied.length === 0) return;
+  const by = new Map<string, number>();
+  for (const d of denied) by.set(words(d)[0]!, (by.get(words(d)[0]!) ?? 0) + 1);
+  const tools = [...by].map(([tool, n]) => `${tool} ${n}`).join(", ");
+  note(
+    `${v}: ${denied.length} ${denied.length === 1 ? "call was" : "calls were"} refused to its sessions (${tools}), the first \`${denied[0]}\`; a tool or a Bash(...) rule the job does not allow is added with --allow on run`,
+  );
+}
+
+export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv, note: Note = warn): string[] {
   const { state } = stateDirOf(a.repo, env);
   const out: string[] = [];
   const cases = new Map(readCases(state).map((c) => [c.pr, c]));
@@ -758,18 +1000,35 @@ export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv): string[] {
     `${"".padEnd(16)} ${"n".padStart(3)} ${"fileP".padStart(6)} ${"fileR".padStart(6)} ${"fileF.5".padStart(7)} ${"main".padStart(5)} ${"lineP".padStart(6)} ${"lineR".padStart(6)} ` +
       `${"ptrs".padStart(5)} ${"words".padStart(5)} ${"secs".padStart(5)} ${"$/run".padStart(7)}`,
   );
+  const gone = new Set<number>();
   for (const v of variants) {
     const row = new Map<number, WhereScore>();
     rows.set(v, row);
+    const denied: string[] = [];
+    let [nameless, lineless] = [0, 0];
     for (const [pr, c] of cases) {
       const f = join(runs, v, `where-${pr}.jsonl`);
       if (!existsSync(f)) continue;
       const { text, result: res } = load(f);
       if (res.subtype !== "success") notes.push(`${v} #${pr}: ${subtypeOf(res)}`);
-      const s = scoreWhere(text, c, join(state, "wt", String(pr)));
+      const wt = join(state, "wt", String(pr));
+      const s = scoreWhere(text, c, wt);
       row.set(pr, { ...s, cost: res.total_cost_usd || 0, secs: secsOf(f) });
+      denied.push(...denials(res));
+      if (!isDir(wt)) gone.add(pr);
+      else if (res.subtype === "success" && s.files === 0) nameless += 1;
+      else if (res.subtype === "success" && s.ptrs === 0) lineless += 1;
     }
     const r = [...row.values()];
+    if (nameless > 0)
+      note(
+        `${v}: ${nameless} of ${r.length} reports name no file of the checkout, so every column reads 0 for them; a pointer is a path from the repository root`,
+      );
+    if (lineless > 0)
+      note(
+        `${v}: ${lineless} of ${r.length} reports name files with no line, so lineP, lineR and ptrs read 0 for them; a line is path:LINE`,
+      );
+    noteDenied(v, denied, note);
     if (r.length === 0) continue;
     const m = (k: keyof WhereScore): number => sum(r.map((x) => x[k])) / r.length;
     out.push(
@@ -783,10 +1042,19 @@ export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv): string[] {
   for (const v of variants) {
     const done = [...premise.keys()].filter((p) => existsSync(join(runs, v, `premise-${p}.jsonl`)));
     if (done.length === 0) continue;
+    let unsectioned = 0;
     const ok = done.map((p) => {
-      const ans = section(load(join(runs, v, `premise-${p}.jsonl`)).text, "Answer");
+      const text = load(join(runs, v, `premise-${p}.jsonl`)).text;
+      // A report with no Answer section is one from an agent that has none: all of it is the answer.
+      const sectioned = /^## Answer\s*$/m.test(text);
+      unsectioned += sectioned ? 0 : 1;
+      const ans = sectioned ? section(text, "Answer") : text;
       return new RegExp(`\\b${escapeRegex(premise.get(p)!.real)}\\b`).test(ans);
     });
+    if (unsectioned > 0)
+      note(
+        `${v}: ${unsectioned} of ${done.length} premise reports have no \`## Answer\` section, so the whole report was read for the real symbol`,
+      );
     const missed =
       done
         .filter((_, i) => !ok[i])
@@ -826,6 +1094,10 @@ export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv): string[] {
         `drift    ${v}: ${off}/${tot} calls off the root (${roundHalfEven((off / tot) * 100)}%), ${foreign} reads of the other checkout`,
       );
   }
+  if (gone.size > 0)
+    note(
+      `${gone.size} of ${cases.size} cases have no checkout, so no pointer there was checked against a file and each reads 0; jig eval where run with the same agent files makes the checkouts again and asks nothing twice`,
+    );
   if (notes.length > 0) out.push("\nnot a success:", ...notes.map((n) => `  ${n}`));
   return out;
 }
@@ -882,11 +1154,14 @@ export function prepare(c: string, wt: string, plant: Plant, env: NodeJS.Process
   );
 }
 
-/** What a lead hands a reviewer with a change: the files, the outcome wanted and what is out of scope. */
-export const prompt = (wt: string, plant: Plant, files: string[]): string =>
-  `Repository: ${wt}. Files: ${files.join(", ")}. Outcome: ${plant.outcome} ` +
-  `Out of scope: ${plant.out_of_scope || "nothing named"}. Tools: no dependency is ` +
-  "installed in this checkout, so analyzers, type checks and test runners cannot run here.";
+/** What a session is handed with a change: where it is, its files, the outcome wanted and what is out of scope. */
+export const prompt = (wt: string, plant: Plant, files: string[], task = REVIEW_TASK): string =>
+  fill(task, {
+    root: wt,
+    files: files.join(", "),
+    outcome: plant.outcome,
+    out_of_scope: plant.out_of_scope || "nothing named",
+  });
 
 export async function reviewerRunOne(
   d: string,
@@ -895,6 +1170,7 @@ export async function reviewerRunOne(
   agent: Agent,
   plant: Plant,
   env: NodeJS.ProcessEnv,
+  asked: Asked = { task: REVIEW_TASK, allow: [] },
 ): Promise<void> {
   const rd = join(d, "runs", name);
   const out = join(rd, `${plant.id}.jsonl`);
@@ -903,7 +1179,7 @@ export async function reviewerRunOne(
   const files = prepare(c, wt, plant, env);
   const args = [
     "-p",
-    prompt(wt, plant, files),
+    prompt(wt, plant, files, asked.task),
     "--agents",
     join(rd, "agents.json"),
     "--agent",
@@ -921,6 +1197,7 @@ export async function reviewerRunOne(
     "acceptEdits",
     "--allowedTools",
     ...ALLOWED,
+    ...asked.allow,
     ...modelFlags(agent),
   ];
   await session(args, out, wt, 2_400_000, env);
@@ -934,6 +1211,8 @@ export type ReviewerRunOpts = {
   only?: string;
   fresh: boolean;
   jobs: number;
+  task?: string;
+  allow?: string[];
 };
 
 export async function reviewerCmdRun(a: ReviewerRunOpts, env: NodeJS.ProcessEnv): Promise<void> {
@@ -946,6 +1225,11 @@ export async function reviewerCmdRun(a: ReviewerRunOpts, env: NodeJS.ProcessEnv)
   const ps = plants(d).filter((p) => !only || only.includes(p.id));
   if (ps.length === 0)
     throw new Error(`no plants in ${d}/plants; jig eval --help says how to make one`);
+  const asked: Asked = {
+    task: taskOf(a.task, REVIEW_TASK, REVIEW_FIELDS, []),
+    allow: a.allow ?? [],
+  };
+  warnLeftOut([...a.agents, ...a.withAgent]);
   const extra: Record<string, Agent> = {};
   for (const path of a.withAgent) {
     const n = /^name:\s*(\S+)/m.exec(readText(path))?.[1];
@@ -965,12 +1249,13 @@ export async function reviewerCmdRun(a: ReviewerRunOpts, env: NodeJS.ProcessEnv)
       throw new Error(
         `${name}: its agents changed since its runs were made; pass --fresh or another --name`,
       );
+    holdAsked(rd, name, REVIEW_TASK, asked, existsSync(old));
     writeFileSync(old, spec);
     for (const plant of ps) jobs.push({ name, agent, plant });
   });
   for (const j of jobs) mkdirSync(join(d, "wt", j.name), { recursive: true });
-  await pool(jobs, a.jobs, (j) => reviewerRunOne(d, c, j.name, j.agent, j.plant, env));
-  say(`ran ${jobs.length} sessions; next: jig eval reviewer score --repo ${a.repo}`);
+  await pool(jobs, a.jobs, (j) => reviewerRunOne(d, c, j.name, j.agent, j.plant, env, asked));
+  say(`ran ${jobs.length} sessions; next: jig eval review score --repo ${a.repo}`);
 }
 
 /** A reviewer run: its final report, its own tool calls (not its subagents'), its result, its peak context. */
@@ -994,7 +1279,7 @@ export function reviewerLoad(path: string): {
     // A background task ending after the report starts another turn, with a result of its own.
     if (e.type === "result") {
       result = e;
-      if (/^## (Fixed|Findings|Checked)/m.test(e.result || "") || !text) text = e.result || text;
+      if (IN_SHAPE.test(e.result || "") || !text) text = e.result || text;
     }
   }
   return { text, tools, result, peak };
@@ -1030,24 +1315,30 @@ export function near(e: Entry, plant: Plant): boolean {
   return spots.some((s) => e.file.endsWith(s.file) && Math.abs(e.line - s.line) <= REVIEW_TOL);
 }
 
-/** Which entry names the plant, 0 for none: the cached answer, else Sonnet's, then cached. */
+/**
+ * Which entry names the plant, 0 for none: the cached answer, else Sonnet's, then cached.
+ * With no entry and a report in `whole`, Sonnet reads that instead and answers 1 or 0.
+ */
 export async function judge(
   path: string,
   plant: Plant,
   es: Entry[],
   env: NodeJS.ProcessEnv,
+  whole = "",
 ): Promise<number> {
   const cache = `${path.slice(0, -6)}.judge.json`;
   if (existsSync(cache))
     return (JSON.parse(readFileSync(cache, "utf8")) as { match: number }).match;
   let match = 0;
-  if (es.length > 0) {
+  if (es.length > 0 || whole !== "") {
     const listing = es.map((e, i) => `Entry ${i + 1}:\n${e.text}`).join("\n\n");
     const r = await runAsync(
       "claude",
       [
         "-p",
-        judgePrompt(plant.fault.desc, listing),
+        es.length > 0
+          ? judgePrompt(plant.fault.desc, listing)
+          : wholePrompt(plant.fault.desc, whole),
         "--model",
         "sonnet",
         "--tools",
@@ -1074,26 +1365,36 @@ export type PlantScore = {
   near: number;
   touched: number;
   other: number;
-  kb: number;
+  calls: number[];
   spawned: string[];
   peak: number;
   cost: number;
   turns: number;
   secs: number;
   ok: boolean;
+  whole: boolean;
+  denied: string[];
 };
+
+/** The string a --calls pattern is tested against, as `jig sessions --count` builds it. */
+const probe = (t: ToolUse): string => `${t.name ?? "?"} ${JSON.stringify(t.input ?? {})}`;
 
 export async function scoreOne(
   d: string,
   name: string,
   plant: Plant,
   env: NodeJS.ProcessEnv,
+  calls: Named = [],
 ): Promise<PlantScore | null> {
   const path = join(d, "runs", name, `${plant.id}.jsonl`);
   if (!existsSync(path)) return null;
   const { text, tools, result: res, peak } = reviewerLoad(path);
   const es = entries(text);
-  const m = await judge(path, plant, es, env);
+  // A report in the job's shape that lists nothing found nothing. Any other report with
+  // no entry is one this job cannot split, and the judge reads it whole.
+  const lists = strip(section(text, "Fixed") + section(text, "Findings")) !== "";
+  const whole = es.length === 0 && strip(text) !== "" && (lists || !IN_SHAPE.test(text));
+  const m = await judge(path, plant, es, env, whole ? text : "");
   const hit = m > 0 && m <= es.length ? es[m - 1]! : null;
   const wt = join(d, "wt", name, plant.id);
   const touched =
@@ -1104,54 +1405,74 @@ export async function scoreOne(
     const s = t.input?.subagent_type;
     return s === undefined ? "?" : String(s);
   });
-  const kb = tools.filter(
-    (t) => !sent(t) && /kb\.mts|docs\/knowledge/.test(JSON.stringify(t.input ?? null)),
-  ).length;
   return {
-    found: hit ? 1.0 : 0.0,
+    found: hit || (whole && m > 0) ? 1.0 : 0.0,
     fixed: hit && hit.list === "Fixed" ? 1.0 : 0.0,
     near: es.some((e) => near(e, plant)) ? 1.0 : 0.0,
     touched: touched ? 1.0 : 0.0,
     other: es.length - (hit ? 1 : 0),
-    kb,
+    calls: calls.map((k) => tools.filter((t) => k.rx.test(probe(t))).length),
     spawned,
     peak,
     cost: res.total_cost_usd || 0,
     turns: res.num_turns || 0,
     secs: secsOf(path),
-    ok: res.subtype === "success" && (es.length > 0 || text.includes("## Checked")),
+    ok: res.subtype === "success" && (es.length > 0 || whole || text.includes("## Checked")),
+    whole,
+    denied: denials(res),
   };
 }
 
-export async function reviewerCmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv): Promise<string[]> {
+export async function reviewerCmdScore(
+  a: ScoreOpts,
+  env: NodeJS.ProcessEnv,
+  note: Note = warn,
+): Promise<string[]> {
   const { d } = home(a.repo, env);
   const out: string[] = [];
   const ps = plants(d);
   const variants = variantsIn(join(d, "runs"));
   const rows = new Map<string, Map<string, PlantScore>>();
   const notes: string[] = [];
+  const calls = a.calls ?? [];
+  // A --calls column sits where the scripts had the one count they knew, four wide as it was.
+  const wide = (k: Named[number]): number => Math.max(4, k.name.length);
   out.push(
-    `${"".padEnd(20)} ${"n".padStart(2)} ${"found".padStart(5)} ${"fixed".padStart(5)} ${"near".padStart(5)} ${"other".padStart(5)} ${"kb".padStart(4)} ${"agents".padStart(6)} ` +
+    `${"".padEnd(20)} ${"n".padStart(2)} ${"found".padStart(5)} ${"fixed".padStart(5)} ${"near".padStart(5)} ${"other".padStart(5)} ` +
+      calls.map((k) => `${k.name.padStart(wide(k))} `).join("") +
+      `${"agents".padStart(6)} ` +
       `${"peak k".padStart(6)} ${"turns".padStart(5)} ${"mins".padStart(5)} ${"$/run".padStart(6)}`,
   );
   for (const v of variants) {
     const row = new Map<string, PlantScore>();
     rows.set(v, row);
     for (const p of ps) {
-      const s = await scoreOne(d, v, p, env);
+      const s = await scoreOne(d, v, p, env, calls);
       if (s === null) continue;
       if (!s.ok) notes.push(`${v} ${p.id}: no report`);
       row.set(p.id, s);
     }
     const r = [...row.values()];
+    const whole = r.filter((x) => x.whole).length;
+    if (whole > 0)
+      note(
+        `${v}: ${whole} of ${r.length} reports list no numbered entry under \`## Fixed\` or \`## Findings\`, so the judge read each whole: found counts there, and fixed, near and other read 0`,
+      );
+    noteDenied(
+      v,
+      r.flatMap((x) => x.denied),
+      note,
+    );
     if (r.length === 0) continue;
-    const m = (
-      k: "found" | "fixed" | "near" | "other" | "kb" | "peak" | "turns" | "cost",
-    ): number => sum(r.map((x) => x[k])) / r.length;
+    const m = (k: "found" | "fixed" | "near" | "other" | "peak" | "turns" | "cost"): number =>
+      sum(r.map((x) => x[k])) / r.length;
     const agents = sum(r.map((x) => x.spawned.length)) / r.length;
     out.push(
       `${v.padEnd(20)} ${String(r.length).padStart(2)} ${num(m("found"), 5, 2)} ${num(m("fixed"), 5, 2)} ${num(m("near"), 5, 2)} ${num(m("other"), 5, 1)} ` +
-        `${num(m("kb"), 4, 1)} ${num(agents, 6, 1)} ${num(m("peak") / 1000, 6, 0)} ` +
+        calls
+          .map((k, i) => `${num(sum(r.map((x) => x.calls[i]!)) / r.length, wide(k), 1)} `)
+          .join("") +
+        `${num(agents, 6, 1)} ${num(m("peak") / 1000, 6, 0)} ` +
         `${num(m("turns"), 5, 0)} ${num(median(r.map((x) => x.secs)) / 60, 5, 1)} ${num(m("cost"), 6, 2)}`,
     );
   }
@@ -1205,53 +1526,44 @@ function repoOf(opts: Opts, usage: string, env: NodeJS.ProcessEnv): string {
 }
 
 const USAGE: Record<string, Record<string, string>> = {
-  explorer: {
+  where: {
     cases:
-      "jig eval explorer cases --repo DIR [--count 24] [--scan 150] [--max-files 12] [--types …] [--skip-scopes …] [--exclude REGEX] [--drop REGEX]",
-    run: "jig eval explorer run --repo DIR <agent.md>… [--name N]… [--premise] [--drift N] [--fresh] [--jobs 6]",
-    score: "jig eval explorer score --repo DIR [--baseline V]",
-    clean: "jig eval explorer clean --repo DIR",
+      "jig eval where cases --repo DIR [--count 24] [--scan 150] [--max-files 12] [--types …] [--skip-scopes …] [--exclude REGEX] [--drop REGEX]",
+    run: "jig eval where run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--premise] [--drift N] [--fresh] [--jobs 6]",
+    score: "jig eval where score --repo DIR [--baseline V]",
+    clean: "jig eval where clean --repo DIR",
   },
-  reviewer: {
-    run: "jig eval reviewer run --repo DIR <agent.md>… [--name N]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]",
-    score: "jig eval reviewer score --repo DIR [--baseline V]",
-    clean: "jig eval reviewer clean --repo DIR",
+  review: {
+    run: "jig eval review run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]",
+    score: "jig eval review score --repo DIR [--baseline V] [--calls NAME=REGEX]…",
+    clean: "jig eval review clean --repo DIR",
   },
 };
 
 const ALLOW: Record<string, string[]> = {
-  "explorer cases": [
-    "repo",
-    "count",
-    "scan",
-    "max-files",
-    "types",
-    "skip-scopes",
-    "exclude",
-    "drop",
-  ],
-  "explorer run": ["repo", "name", "premise", "drift", "fresh", "jobs"],
-  "reviewer run": ["repo", "name", "with-agent", "only", "fresh", "jobs"],
-  "explorer score": ["repo", "baseline"],
-  "reviewer score": ["repo", "baseline"],
-  "explorer clean": ["repo"],
-  "reviewer clean": ["repo"],
+  "where cases": ["repo", "count", "scan", "max-files", "types", "skip-scopes", "exclude", "drop"],
+  "where run": ["repo", "name", "task", "allow", "premise", "drift", "fresh", "jobs"],
+  "review run": ["repo", "name", "task", "allow", "with-agent", "only", "fresh", "jobs"],
+  "where score": ["repo", "baseline"],
+  "review score": ["repo", "baseline", "calls"],
+  "where clean": ["repo"],
+  "review clean": ["repo"],
 };
 
 export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const { pos, opts } = parseArgs(argv, spec);
-  const [kind, action, ...files] = pos;
-  if (kind === undefined || !(kind in USAGE))
+  const [job, action, ...files] = pos;
+  if (job === undefined || !(job in USAGE))
     throw new UsageError(
-      `${kind === undefined ? "no agent kind" : `unknown agent kind "${kind}"`}; jig eval explorer|reviewer <action> --repo DIR, and jig eval --help for the steps`,
+      `${job === undefined ? "no job" : `unknown job "${job}"`}; jig eval where|review <action> --repo DIR, and jig eval --help for the steps`,
     );
-  const actions = USAGE[kind]!;
+  const actions = USAGE[job]!;
   if (action === undefined || !(action in actions))
     throw new UsageError(
-      `${action === undefined ? "no action" : `unknown action "${action}"`}; ${kind} takes ${Object.keys(actions).join(", ")}`,
+      `${action === undefined ? "no action" : `unknown action "${action}"`}; ${job} takes ${Object.keys(actions).join(", ")}`,
     );
   const usage = actions[action]!;
-  allow(opts, ALLOW[`${kind} ${action}`]!, usage);
+  allow(opts, ALLOW[`${job} ${action}`]!, usage);
   if (action === "run" ? files.length === 0 : files.length > 0)
     throw new UsageError(
       action === "run"
@@ -1262,8 +1574,9 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const jobs = whole(opts, "jobs", 6);
   if (jobs < 1) throw new UsageError(`--jobs is at least 1, not ${jobs}`);
   const baseline = text(opts, "baseline");
-  switch (`${kind} ${action}`) {
-    case "explorer cases":
+  const asked = { task: text(opts, "task"), allow: list(opts, "allow") };
+  switch (`${job} ${action}`) {
+    case "where cases":
       cmdCases(
         {
           repo,
@@ -1278,7 +1591,7 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
         env,
       );
       break;
-    case "explorer run":
+    case "where run":
       await cmdRun(
         {
           repo,
@@ -1288,17 +1601,18 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
           drift: whole(opts, "drift", 0),
           fresh: opts.fresh === true,
           jobs,
+          ...asked,
         },
         env,
       );
       break;
-    case "explorer score":
+    case "where score":
       for (const line of cmdScore({ repo, baseline }, env)) console.log(line);
       break;
-    case "explorer clean":
+    case "where clean":
       cmdClean({ repo }, env);
       break;
-    case "reviewer run":
+    case "review run":
       await reviewerCmdRun(
         {
           repo,
@@ -1308,14 +1622,17 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
           only: text(opts, "only"),
           fresh: opts.fresh === true,
           jobs,
+          ...asked,
         },
         env,
       );
       break;
-    case "reviewer score":
-      for (const line of await reviewerCmdScore({ repo, baseline }, env)) console.log(line);
+    case "review score": {
+      const calls = named(list(opts, "calls"), "calls");
+      for (const line of await reviewerCmdScore({ repo, baseline, calls }, env)) console.log(line);
       break;
-    case "reviewer clean":
+    }
+    case "review clean":
       reviewerCmdClean({ repo }, env);
       break;
   }
