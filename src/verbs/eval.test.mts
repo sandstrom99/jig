@@ -705,13 +705,24 @@ describe("score prints what the scripts printed", () => {
       e[5]!,
       new RegExp(`^  after: fF \\+0\\.37 \\[.*  fP \\+0\\.42 .*  fR ${iv}  main ${iv}  lR ${iv}$`),
     );
-    assert.deepEqual(e.slice(6), PY_EXPLORER_SCORE.slice(3));
+    // Two cases tell nothing, so the comparator's line says how many would; a key whose
+    // difference is zero has nothing to tell and is not on it.
+    assert.equal(
+      e[6],
+      "    too few at 2 cases; cases that would tell a difference this size: fF 6  fP 6",
+    );
+    assert.deepEqual(e.slice(7), PY_EXPLORER_SCORE.slice(3));
     assert.deepEqual(r.slice(0, 9), PY_REVIEWER_SCORE.slice(0, 9));
     assert.match(
       r[10]!,
       /^  broken: found -1\.00 \[.*\]  other -1\.00 \[.*\]  cost -1\.50 \[.*\]$/,
     );
-    assert.match(r[11]!, /^  cand: found -1\.00 \[.*\]  other -1\.00 \[.*\]  cost -1\.10 \[.*\]$/);
+    const still =
+      "    too few at 1 case; cases that would tell a difference this size: found 6  other 6  cost 6";
+    assert.equal(r[11], still);
+    assert.match(r[12]!, /^  cand: found -1\.00 \[.*\]  other -1\.00 \[.*\]  cost -1\.10 \[.*\]$/);
+    assert.equal(r[13], still);
+    assert.deepEqual(r.slice(14), PY_REVIEWER_SCORE.slice(8));
   });
 });
 

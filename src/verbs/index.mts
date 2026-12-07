@@ -9,6 +9,7 @@
 
 import type { ArgSpec } from "../lib/args.mts";
 import { type CliBody, usageFromHeader } from "../lib/cli.mts";
+import * as compare from "./compare.mts";
 import * as cost from "./cost.mts";
 import * as doctor from "./doctor.mts";
 import * as draw from "./draw.mts";
@@ -27,4 +28,15 @@ export const header = (name: string): string =>
   usageFromHeader(new URL(`./${name}.mts`, import.meta.url).href);
 
 /** In the order design §4 lists them. */
-export const VERBS: Verb[] = [doctor, log, sessions, cost, sections, draw, eval_, loc, fires];
+export const VERBS: Verb[] = [
+  doctor,
+  log,
+  sessions,
+  cost,
+  sections,
+  draw,
+  eval_,
+  loc,
+  fires,
+  compare,
+];

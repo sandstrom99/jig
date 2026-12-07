@@ -67,7 +67,8 @@ that make and keep them:
   should move, taken or left, and the next look says whether the number moved. An agent
   file is measured against gold from real merged changes before a change to it lands,
   and a skill's description against saved phrases that should reach it and near-misses
-  that should not.
+  that should not. Whatever the measure, one comparator says how much a number moved,
+  whether that is a move or noise, and how many more runs it would take to tell.
 - **Ship.** Every machine gets every tool from one clone, and every session on it gets
   the skills from one plugin.
 
@@ -88,6 +89,7 @@ file, with its reason.
 | `jig eval where \| review cases \| run \| score \| clean --repo DIR [--baseline V] [--name N] [--task FILE] [--allow TOOL] [--calls NAME=REGEX] [--premise] [--drift N] [--with-agent FILE] [--only IDS] [--fresh] [--jobs N]` | measure an agent file at one of two jobs, variant against variant, on a repository's merged pull requests: `where` a change would be made, scored against the files and lines the merge changed, and `review`, scored by whether a planted fault is caught. Any agent file that does one of the jobs: the task a session is handed and the tools it may call are flags, and `--help` says which shape of report fills which column |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA] [--json]` | lines of code in a tracked tree by area and by language, as the panels `jig draw bars` draws; generated code left out, vendored code counted apart, tests counted in each area; `--files` for one area's files, the size signal of the ladder |
 | `jig fires <result> [--baseline RESULT] [--name N] [--rows] [--json]` | how often each skill fired when it should and when it should not, counted from the result `claude plugin eval` wrote about a plugin's fire cases; `--baseline` for the paired difference per skill with its interval, `--rows` for the rows of a run log |
+| `jig compare --before N… --after N… [--paired] [--json]` | whether a number moved between two sets, from any measure of yours or jig's: how much, with its 95% interval; `moved`, `noise` or `too few`; and how many more runs would tell. Two files, or `-` for stdin, in place of the flags; `--paired` when each number has a partner in the other set |
 
 Every read verb takes `--json`: the answer as JSON and nothing else on stdout. `draw`
 renders what it is handed and is not a read verb. The agent eval is `jig eval`; whether
@@ -128,6 +130,36 @@ whole by the judge. What the score could not read, and what a session was refuse
 says on stderr beside the table, so a zero has its reason next to it. The task a session
 is handed is `--task`, a tool it may also call is `--allow`, and the help prints the
 defaults of both.
+
+## Tell a move from noise
+
+`jig compare` takes two sets of numbers from any measure: a product's checks before a
+change and after it, the runs of two arms of a trial, a count per session on each side
+of a date. It does not need to know what was measured.
+
+```bash
+jig compare --before 41 38 44 40 39 43 --after 31 35 29 33 30 34
+```
+
+```text
+before   n 6   mean 40.8
+after    n 6   mean 32.0
+moved    -8.8 [-12.3,-5.4]
+```
+
+Three answers: how much it moved, whether that is a move or noise, and, when it cannot
+tell yet, how many more runs would. Two runs a side read `too few` whatever they show,
+and a set of passes and fails, typed as 1 and 0, is read as the share it is.
+
+Run the same version again first. Two sets from one version, compared, show what the
+measure does on its own, which is the noise a real change has to clear. And a difference
+picked as the best of several tries reads larger than it is, so the one you keep is
+measured again on runs that did not pick it.
+
+The verbs that set two sides against each other answer through it: `jig log <name>
+--split <date>` ends with what moved across the date, and `jig eval … score --baseline`
+and `jig fires --baseline` say how many more cases it would take under a difference
+they cannot tell.
 
 ## Read further
 

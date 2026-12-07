@@ -108,8 +108,10 @@
 // string `jig sessions --count` tests, and its column is the mean per run.
 //
 // --baseline adds each other variant's paired difference with a 95% bootstrap interval;
-// an interval that spans zero is noise. `clean` removes the checkouts and keeps cases,
-// plants and runs. Pointers are checked against a checkout, so `where score` after a
+// an interval that spans zero is noise. Under a variant with a difference the interval
+// does not tell comes one more line: the cases at which a difference that size would be
+// told, and `too few` under six cases, where none can be (`jig compare --help`). `clean`
+// removes the checkouts and keeps cases, plants and runs. Pointers are checked against a checkout, so `where score` after a
 // `clean` reads 0 until `run` has made them again, which asks nothing twice. What `score`
 // could not read, and what a session was refused, it says on stderr.
 //
@@ -147,7 +149,7 @@ import { type JsonOpts, toJson } from "../lib/json.mts";
 import { stateDir } from "../lib/paths.mts";
 import { commonDir, repoName } from "../lib/repo.mts";
 import { pool, run as runAsync, runSync } from "../lib/proc.mts";
-import { boot } from "../lib/stats.mts";
+import { comparePaired } from "../lib/stats.mts";
 import { int, splitLines, strip, words } from "../lib/text.mts";
 
 export const name = "eval";
@@ -924,7 +926,11 @@ const signed = (x: number): string => {
 /** Python's `f"{x:{width}.{digits}f}"`. */
 const num = (x: number, width: number, digits: number): string => fixed(x, digits).padStart(width);
 
-/** The `--baseline` block: each other variant's paired mean difference and interval, by key. */
+/**
+ * The `--baseline` block: each other variant's paired mean difference and interval, by
+ * key, through the comparator. Under a variant comes one more line when a difference of
+ * its is not told from noise: the cases at which one that size would be.
+ */
 function paired<K, R extends Record<string, unknown>>(
   rows: Map<string, Map<K, R>>,
   baseline: string,
@@ -936,12 +942,29 @@ function paired<K, R extends Record<string, unknown>>(
     if (v === baseline) continue;
     const both = [...row.keys()].filter((k) => base.has(k));
     if (both.length === 0) continue;
-    const parts = keys.map((k) => {
+    const told = keys.map((k) => {
       const at = (r: R): number => r[k] as number;
-      const [d, lo, hi] = boot(both.map((p) => at(row.get(p)!) - at(base.get(p)!)));
-      return `${k} ${signed(d)} [${signed(lo)},${signed(hi)}]`;
+      return comparePaired(
+        both.map((p) => at(base.get(p)!)),
+        both.map((p) => at(row.get(p)!)),
+      );
+    });
+    const parts = keys.map((k, i) => {
+      const c = told[i]!;
+      return `${k} ${signed(c.diff)} [${signed(c.low!)},${signed(c.high!)}]`;
     });
     out.push(`  ${v}: ${parts.join("  ")}`);
+    const open = keys.flatMap((k, i) => {
+      const c = told[i]!;
+      return c.verdict === "moved" || c.need === null ? [] : [`${k} ${c.need[0]}`];
+    });
+    if (open.length > 0) {
+      const verdict = told.find((c) => c.verdict !== "moved")!.verdict;
+      const cases = both.length === 1 ? "1 case" : `${both.length} cases`;
+      out.push(
+        `    ${verdict} at ${cases}; cases that would tell a difference this size: ${open.join("  ")}`,
+      );
+    }
   }
   return out;
 }

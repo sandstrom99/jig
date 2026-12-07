@@ -281,7 +281,29 @@ describe("--baseline", () => {
       "fired when it should not",
       "  audit  1 phrases    0% →   0%  +0.00 [+0.00,+0.00]",
       "  retro  1 phrases   33% →  33%  +0.00 [+0.00,+0.00]",
+      "not told from noise",
+      "  audit, fired when it should: 2 phrases, about 6 would tell a difference this size",
     ]);
+  });
+
+  test("a difference that is told, or none at all, adds no line under the block", () => {
+    const six = (called: boolean): ReturnType<typeof fireCase>[] =>
+      ["a", "b", "c", "d", "e", "f"].map((slug) => fireCase("audit", slug, "fire", [called]));
+    const { out } = fires([
+      saved("silent", result(six(false))),
+      "--baseline",
+      saved("loud", result(six(true))),
+    ]);
+    assert.deepEqual(out.slice(out.indexOf("fired when it should")), [
+      "fired when it should",
+      "  audit  6 phrases  100% →   0%  -1.00 [-1.00,-1.00]",
+    ]);
+    const same = fires([
+      saved("loud", result(six(true))),
+      "--baseline",
+      saved("loud", result(six(true))),
+    ]);
+    assert.ok(!same.out.includes("not told from noise"));
   });
 
   test("a difference on every phrase is an interval off zero, and none is an interval at it", () => {
@@ -338,6 +360,8 @@ describe("--baseline", () => {
       diff: -0.8333,
       low: -1,
       high: -0.6667,
+      verdict: "too few",
+      need: 6,
     });
   });
 });

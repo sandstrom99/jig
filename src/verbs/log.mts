@@ -16,6 +16,15 @@
 // one must hold. The date and outcome columns are found by their values and names unless
 // --date and --outcome name them. --bars prints the panels `jig draw bars` draws.
 //
+// --split D tallies the rows before D and the rows since apart, then says what moved
+// between them: each outcome's share, each numeric column's mean and each --ratio, since
+// less before, with its 95% interval, `moved`, `noise` or `too few`, and how many more
+// rows since would tell a difference that size, or that it is too small to tell against
+// the rows before, however many follow. Those are the comparator's three answers,
+// and `jig compare --help` says how each is read. Split first at a date where nothing
+// changed: what reads `moved` there is the log's own drift. Under --json the block is a
+// third key, `moved`; --bars and --show print none.
+//
 // Every writer holds `<name>.tsv.lock`, a directory, while it reads and writes: a schema
 // rewrite renames a new file over the log, and an append landing between its read and its
 // rename would report a row the rename then drops. Readers take no lock.
@@ -23,8 +32,8 @@
 // It exists because a run log an agent appended from instructions reached four header
 // generations with no marker of which row was written under which. Here the header is
 // the verb's, so a row can no longer be ragged. The tally is a port of the retro skill's
-// runlog.py, and its text is byte for byte what that printed, since other skills read it
-// line by line.
+// runlog.py, and its tables are byte for byte what that printed, since other skills read
+// them line by line. What moved is the verb's own, and comes after them.
 
 import {
   appendFileSync,
@@ -42,6 +51,7 @@ import { UsageError, answer, say, warn } from "../lib/cli.mts";
 import { fixed, general, mean, median, repr, roundHalfEven, sum } from "../lib/format.mts";
 import { toJson } from "../lib/json.mts";
 import { stateDir } from "../lib/paths.mts";
+import { type Compared, compare, compareRatio, interval, more, places } from "../lib/stats.mts";
 import { float } from "../lib/text.mts";
 
 export const name = "log";
@@ -206,7 +216,18 @@ function pyMax(xs: number[]): number {
   return m;
 }
 
-export type Ctx = { date: string | null; outcome: string | null; numeric: string[] };
+/** The rows of `rows` whose `a` and `b` are both numbers, as the pairs a ratio sums. */
+const pairsOf = (rows: Row[], a: string, b: string): [number, number][] =>
+  rows
+    .filter((r) => r[a] !== "" && r[b] !== "")
+    .map((r) => [float(r[a]), float(r[b])])
+    .filter((p): p is [number, number] => p[0] !== null && p[1] !== null);
+
+export type Ctx = {
+  date: string | null;
+  outcome: string | null;
+  numeric: string[];
+};
 export type TallyArgs = { by?: string; ratio: string[]; show: string[] };
 export type Stats = {
   filled: number;
@@ -215,7 +236,12 @@ export type Stats = {
   median: number | null;
   max: number | null;
 };
-export type Ratio = { a: number; b: number; rows: number; percent: number | null };
+export type Ratio = {
+  a: number;
+  b: number;
+  rows: number;
+  percent: number | null;
+};
 export type Group = {
   rows: number;
   outcome: Map<string, number>;
@@ -275,10 +301,7 @@ export function tally(rows: Row[], ctx: Ctx, args: TallyArgs): Tally {
   }
   for (const ratio of args.ratio) {
     const [a, b] = halves(ratio);
-    const both = rows
-      .filter((r) => r[a] !== "" && r[b] !== "")
-      .map((r) => [float(r[a]), float(r[b])])
-      .filter((p): p is [number, number] => p[0] !== null && p[1] !== null);
+    const both = pairsOf(rows, a, b);
     const sa = sum(both.map((p) => p[0]));
     const sb = sum(both.map((p) => p[1]));
     res.ratios.set(ratio, {
@@ -299,7 +322,11 @@ export function tally(rows: Row[], ctx: Ctx, args: TallyArgs): Tally {
       (x, y) => y[1].length - x[1].length || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0),
     );
     for (const [g, members] of ordered) {
-      const entry: Group = { rows: members.length, outcome: new Map(), numeric: new Map() };
+      const entry: Group = {
+        rows: members.length,
+        outcome: new Map(),
+        numeric: new Map(),
+      };
       if (out !== null) entry.outcome = mostCommon(members.map((r) => r[out] || "(blank)"));
       for (const h of ctx.numeric) {
         if (h === by) continue;
@@ -386,6 +413,75 @@ export function barBlocks(res: Tally, by: string | undefined, label: string | nu
       `${by.toUpperCase()}${suffix}\n${[...res.by].map(([g, e]) => `${g} ${e.rows}`).join("\n")}`,
     );
   return blocks;
+}
+
+/**
+ * What a split moved: each outcome's share of the rows, each numeric column's mean and
+ * each --ratio, since the day less before it, through the comparator. Only the side since
+ * can still take rows, so that is the side its count of rows still needed is for. A
+ * measure one side has no number for is left out.
+ */
+export function moved(
+  before: Row[],
+  since: Row[],
+  ctx: Ctx,
+  args: TallyArgs,
+): Map<string, Compared> {
+  const res = new Map<string, Compared>();
+  if (before.length === 0 || since.length === 0) return res;
+  const out = ctx.outcome;
+  if (out !== null) {
+    const of = (r: Row): string => r[out] || "(blank)";
+    for (const value of mostCommon([...before, ...since].map(of)).keys()) {
+      const share = (rows: Row[]): number[] => rows.map((r) => (of(r) === value ? 1 : 0));
+      res.set(`${out}=${value}`, compare(share(before), share(since), "after"));
+    }
+  }
+  for (const h of ctx.numeric) {
+    const [one, two] = [before, since].map((rows) => numbersOf(rows, h).filter(Number.isFinite));
+    if (one.length > 0 && two.length > 0) res.set(h, compare(one, two, "after"));
+  }
+  for (const ratio of args.ratio) {
+    const [a, b] = halves(ratio);
+    const c = compareRatio(pairsOf(before, a, b), pairsOf(since, a, b), "after");
+    if (c !== null) res.set(ratio, c);
+  }
+  return res;
+}
+
+/** The block a split ends with: a line per measure, its two sides, the difference and the verdict. */
+export function movedText(res: Map<string, Compared>): string[] {
+  if (res.size === 0) return [];
+  const cells = [...res].map(([label, c]) => {
+    const digits = places(c);
+    const rows = more(c)?.[1];
+    const told =
+      c.verdict === "moved"
+        ? ""
+        : c.diff === 0
+          ? `, the ${c.share ? "shares" : "means"} are equal`
+          : rows === undefined
+            ? c.n[0] === 1
+              ? ", one row before shows no spread to tell by"
+              : `, too small to tell against the ${c.n[0]} rows before, however many follow`
+            : `, about ${rows} more rows would tell`;
+    return [
+      label,
+      fixed(c.mean[0], digits),
+      fixed(c.mean[1], digits),
+      interval(c, digits),
+      `${c.verdict}${told}`,
+    ];
+  });
+  const wide = (i: number): number => Math.max(...cells.map((c) => c[i].length));
+  const [w0, w1, w2, w3] = [wide(0), wide(1), wide(2), wide(3)];
+  return [
+    "== moved, since less before [95% interval]",
+    ...cells.map(
+      ([label, a, b, diff, told]) =>
+        `${label.padEnd(w0)}  ${a.padStart(w1)} → ${b.padEnd(w2)}  ${diff.padEnd(w3)}  ${told}`,
+    ),
+  ];
 }
 
 type Opts = Record<string, ArgValue>;
@@ -583,7 +679,11 @@ function tallyLog(name: string, file: string, opts: Opts): void {
   const outcome = findOutcome(header, text(opts, "outcome"));
   if ((since || until || split) && date === null)
     throw new UsageError("no date column found; name one with --date");
-  const ctx: Ctx = { date, outcome, numeric: numericColumns(header, all, date) };
+  const ctx: Ctx = {
+    date,
+    outcome,
+    numeric: numericColumns(header, all, date),
+  };
 
   const day = (r: Row): string => (date === null ? "" : r[date].slice(0, 10));
   let rows = all;
@@ -598,10 +698,20 @@ function tallyLog(name: string, file: string, opts: Opts): void {
         [`since ${split}`, rows.filter((r) => day(r) !== "" && day(r) >= split)],
       ]
     : [[null, rows]];
-  const results = parts.map(([label, part]) => ({ label, part, res: tally(part, ctx, args) }));
+  const results = parts.map(([label, part]) => ({
+    label,
+    part,
+    res: tally(part, ctx, args),
+  }));
+  const diff = split ? moved(parts[0][1], parts[1][1], ctx, args) : new Map<string, Compared>();
 
   if (opts.json === true) {
-    const data = split ? new Map(results.map(({ label, res }) => [label, res])) : results[0].res;
+    const data = split
+      ? new Map<string | null, unknown>([
+          ...results.map(({ label, res }): [string | null, unknown] => [label, res]),
+          ["moved", diff],
+        ])
+      : results[0].res;
     console.log(toJson(data));
     return;
   }
@@ -615,6 +725,9 @@ function tallyLog(name: string, file: string, opts: Opts): void {
     if (label) console.log(`${i ? "\n" : ""}== ${label}`);
     for (const line of printText(res, part, ctx, args)) console.log(line);
   });
+  // --show lists rows and tallies nothing, so it has nothing that moved.
+  const block = args.show.length > 0 ? [] : movedText(diff);
+  block.forEach((line, i) => console.log(i === 0 ? `\n${line}` : line));
 }
 
 /** Every flag the spec declares, except `skip`. */

@@ -23,9 +23,11 @@
 // --baseline pairs the result with another by phrase, same name and same text, and prints
 // per skill the mean difference in the share of runs that fired, with its 95% bootstrap
 // interval over the phrases, the way the agent eval's score does. A drop is an interval
-// wholly below zero; one that holds zero is noise. A phrase only one result has, or whose
-// text changed, is left out and counted on stderr. Two results from different models
-// differ by the model as well.
+// wholly below zero; one that holds zero is noise. Under the block, each difference the
+// interval does not tell gets a line: the phrases it was read over and about how many
+// would tell one that size, six at the least (`jig compare --help`). A phrase only one
+// result has, or whose text changed, is left out and counted on stderr. Two results from
+// different models differ by the model as well.
 //
 // --rows prints one row per skill as a TSV under its header, which the log verb's import
 // takes, so the record a retro reads is a run log like any other. --name is what the
@@ -42,7 +44,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { type ArgSpec, allow, parseArgs, text } from "../lib/args.mts";
 import { UsageError, answer, say, warn } from "../lib/cli.mts";
 import { fixed, roundHalfEven, sum } from "../lib/format.mts";
-import { boot } from "../lib/stats.mts";
+import { type Verdict, comparePaired } from "../lib/stats.mts";
 
 export const name = "fires";
 export const summary = "how often each skill fired when it should and when it should not";
@@ -124,7 +126,10 @@ export type Tally = {
   skills: SkillRow[];
   phrases: Phrase[];
 };
-/** One side of a comparison: the phrases paired, their mean share fired in each result, and the difference. */
+/**
+ * One side of a comparison: the phrases paired, their mean share fired in each result, the
+ * difference, and the comparator's word for it with the phrases that would tell one that size.
+ */
 export type Diff = {
   pairs: number;
   base: number;
@@ -132,6 +137,8 @@ export type Diff = {
   diff: number;
   low: number;
   high: number;
+  verdict: Verdict;
+  need: number | null;
 };
 export type Compared = {
   baseline: string;
@@ -222,14 +229,19 @@ export function compare(now: Tally, base: Tally): Compared {
   const side = (skill: string, expect: Phrase["expect"]): Diff | null => {
     const own = pairs.filter(([p]) => p.skill === skill && p.expect === expect);
     if (own.length === 0) return null;
-    const [diff, low, high] = boot(own.map(([p, b]) => share(p) - share(b)));
+    const c = comparePaired(
+      own.map(([, b]) => share(b)),
+      own.map(([p]) => share(p)),
+    );
     return {
       pairs: own.length,
-      base: sum(own.map(([, b]) => share(b))) / own.length,
-      now: sum(own.map(([p]) => share(p))) / own.length,
-      diff,
-      low,
-      high,
+      base: c.mean[0],
+      now: c.mean[1],
+      diff: c.diff,
+      low: c.low!,
+      high: c.high!,
+      verdict: c.verdict,
+      need: c.need && c.need[0],
     };
   };
   // The baseline's phrases for skills this result did not run are not missing, only not asked.
@@ -350,12 +362,27 @@ export function comparison(c: Compared): string[] {
     });
     return lines.length > 0 ? [title, ...columns(lines)] : [];
   };
+  const sides: [string, (s: Compared["skills"][number]) => Diff | null][] = [
+    ["fired when it should", (s) => s.should],
+    ["fired when it should not", (s) => s.should_not],
+  ];
+  // The third answer, for a difference the interval does not tell: the phrases that would.
+  const open = c.skills.flatMap((s) =>
+    sides.flatMap(([title, pick]) => {
+      const d = pick(s);
+      return d === null || d.verdict === "moved" || d.need === null
+        ? []
+        : [
+            `  ${s.skill}, ${title}: ${d.pairs === 1 ? "1 phrase" : `${d.pairs} phrases`}, about ${d.need} would tell a difference this size`,
+          ];
+    }),
+  );
   return [
     "",
     `paired against ${c.baseline} by phrase: the share of runs that fired, before → now,`,
     "and the mean difference [95% bootstrap interval]",
-    ...block("fired when it should", (s) => s.should),
-    ...block("fired when it should not", (s) => s.should_not),
+    ...sides.flatMap(([title, pick]) => block(title, pick)),
+    ...(open.length > 0 ? ["not told from noise", ...open] : []),
   ];
 }
 
