@@ -51,7 +51,7 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Branch | Decision |
 |---|---|
 | Name | `jig`, the command and the repository. Short, free on every machine, and a workshop word that says what the thing does. `toolroom` was the runner-up: exact, but `tr` is taken and the command would be the whole word |
-| Scope | Tools about agents, measured on any repository. A tool that knows one product stays in that product. A fact about one machine stays in that machine's configuration. A tool that fits neither is probably one of these |
+| Scope | Tools about agents, measured on any repository. A tool that knows one product stays in that product. A fact about one machine stays in that machine's configuration. A tool that fits neither is probably one of these. What is here is jig's own: a tool of someone else's that has to work across repositories lives in a toolbox of their own, and reaches jig, if it would serve any stack, as an issue |
 | Language | TypeScript in `.mts`, run by Node 24 directly. No build step, and no second language: the Python these verbs replace was Python because the repository it sat in had no shared lib, and once one exists a 60-line `.mts` costs what a 60-line `.py` did |
 | Dependencies | None at run time. A clone with Node on the machine is a working install. The dev dependencies are the gate and nothing else, pinned exactly |
 | Surface | One command, `jig <verb>`, in the shape of the CLI §12 names. A verb is one file under `src/verbs/`, its leading comment is its `--help`, every read verb takes `--json`, the answer goes to stdout and everything else to stderr, exit 0, 1 for a failure, 2 for wrong arguments |
@@ -61,8 +61,9 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Records | Under `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. A run log is a TSV whose header the verb owns: a skill names the columns it fills, the verb writes the row, and a column the log does not know is an error, not a ragged row. Never inside a checkout (§5) |
 | Visuals | One verb, `jig draw <kind>`, is the agent's text UI: bars and trees, then whatever a report turns out to need, a table, a list. A kind is a few dozen lines in that one file, never a verb or a file of its own, available to any tool that benefits and required by none. The `draw` skill says what the verb takes and gives, and stops there. jig ships the ability and the one idea under it, print the data plainly and let something else draw it, since the same lines then feed an agent, a pipe and a picture. Which picture fits a point, how many, and where one goes in a pull request or a reply are a person's taste and live in that person's own rules: `start` asks what a tool shows and has no view on how, and `audit` holds no tool to a way of drawing |
 | Guide | jig is also how a tool starts. The `start` skill turns "we should build a tool for this" into a one-screen plan along the ladder, and the `audit` skill holds an existing tool to the same rules and names three edits. Both are reached by what the person says, never by a slash form: every skill the plugin ships that an agent should take unasked is open to model invocation and carries the person's own phrasings in its description, and whether it fires on them is measured with a plugin eval, the ladder's third rung, before anything is tuned |
+| Foundations | Where a tool lives and what it is built on are its owner's. `start` names the homes by role, a product's repository, a machine's configuration, the person's own toolbox, and takes which repository fills each from the rules the person's sessions load. What the code is written in and which machines it runs on come from the home's own standards, then from those rules, and `start` asks only for what neither says; the answer goes in the plan. The Language row above binds this repository's source and nobody's tool. jig keeps no file of the answers, since the person's rules are already the place every session of theirs reads (§11) |
 | Reports | What a skill hands the person is the result in plain words: the few things worth doing, each with the reason it costs something and the one change. The method's own vocabulary, rule numbers, rungs, a row-by-row table, stays in the session's working notes and goes to the person only when asked. The person decides from the report; they are never asked to read the skill to decode it |
-| Feedback | Feedback on how a jig skill reported, asked or worked is an edit to that skill here, by pull request, the same turn, never a note in one machine's memory: the person works from several machines and a memory steers one, while the plugin steers every session on every machine. The same holds for a tool a retro or an audit found wanting: the edit lands where the tool lives, the way that repository says work lands. A skill told the same thing twice was not edited the first time |
+| Feedback | Feedback on how a jig skill reported, asked or worked is an edit to that skill here, by pull request, the same turn, never a note in one machine's memory: the person works from several machines and a memory steers one, while the plugin steers every session on every machine. From someone who does not maintain jig it is an issue here, saying which skill, what was asked and what the session did, opened on their word. The same holds for a tool a retro or an audit found wanting: the edit lands where the tool lives, the way that repository says work lands. A skill told the same thing twice was not edited the first time |
 | Orchestration | Not jig's. How the person runs agents on a task, the orchestrate skill and its explorer, coder and reviewer, is their way of working and lives in their own configuration. jig gives it the record (`jig log orchestrate`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
 | Dependency direction | Down only. A skill calls `jig …`. Code knows no skill, no model, no project and no tracker. What is one person's or one repository's, a path, a tracker, a budget, reaches a verb as a flag and sits in the skill under *In this repository* |
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
@@ -81,6 +82,12 @@ slice would have cost the same again"; the agent on day five, on the model the m
 picked; the headless run and its schedule on day fifteen; the self-measuring logs after
 that. Every stage was taken when the one before had been done by hand and was about to
 be done again. §12 has the dates and what they were read from.
+
+The table is the ladder as this repository climbs it, in its own paths, since jig is its
+maintainers' toolbox as well as the toolroom. The method anyone takes is the same five
+stages with none of those paths in them: the `start` skill walks them for a tool that
+lives in a person's own repository, written in whatever they build on (§2,
+*Foundations*). §4 lists this repository's own verbs, which any such tool may call.
 
 | Stage | What exists | The step up is taken when |
 |---|---|---|
@@ -356,8 +363,10 @@ The rules the code under `src/` follows. Each has a file that shows it.
 - **An MCP server.** The reasons the CLI of §12 has none hold here: the CLI is needed
   anyway for hooks and routines, the shell is the surface agents use, and a second
   surface with the same verbs is a second thing to keep true.
-- **Python or shell for a tool.** The 2,812 lines of Python this repository replaces
-  had no tests and no gate, and reached each other by relative path.
+- **Python or shell for a verb.** The 2,812 lines of Python this repository replaces
+  had no tests and no gate, and reached each other by relative path. That is about the
+  source here. A tool built with jig is written in what its owner builds on (§2,
+  Foundations).
 - **vite-plus.** §8.
 - **Publishing to npm.** A clone is the install, and `git pull --ff-only` the update.
 - **A daemon or a cron of its own.** The machine's scheduler schedules; jig runs.
@@ -370,6 +379,14 @@ The rules the code under `src/` follows. Each has a file that shows it.
   pull request reads: a person's own, kept in their own rules. A toolroom that ships
   taste is telling the people who use it how to work. A rule is jig's when its reason
   holds on a stack jig has never seen, and a skill that needs a person's taste asks.
+- **A settings file for what a person builds on.** Where their tools live, which
+  language, which machines: said in their own rules, which their sessions already load,
+  or asked by `start`. A file of jig's own for the answers would be a second place to
+  say them, and the two would drift.
+- **A home for other people's tools.** jig runs nobody's tools and holds only its own
+  verbs and skills. A person's tool lives in their product, their machine's
+  configuration or a toolbox of their own, and jig gives it the record, the measure and
+  the method.
 - **A monorepo, a web page, a backend.** None has a reason yet. Each is a decision for
   the day one does.
 
