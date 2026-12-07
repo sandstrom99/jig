@@ -44,6 +44,14 @@ runs `/reload-plugins`.
 `jig doctor` says when the install is behind its origin, and when the plugin is read from
 anywhere but the install, each with the command that fixes it.
 
+## What it writes
+
+One thing, on the machine and nowhere else: `retro` and `audit` put each edit they propose
+in a run log, with the number it should move and, once you have answered, whether you took
+it or left it. The next look at the same tool reads it and says whether the number moved.
+`jig log edits` shows the count from proposed to held, and `jig log edits --by subject` the
+same per tool.
+
 ## It needs `jig`
 
 The skills call `jig` on PATH: `jig log`, `jig sessions`, `jig cost`, `jig sections` and
