@@ -90,12 +90,22 @@ jig fires ~/.local/state/jig/fires/<branch> --baseline ~/.local/state/jig/fires/
 
 - **The baseline is the same command on `main`'s skills**, pointed at the install's
   plugin, `~/.local/share/jig/plugins/jig`, pulled first, with its own `--output-dir`
-  and the same model. Nothing is written into the install. A result already kept for
-  the commit the install is at serves again.
+  and the same model. Nothing is written into the install. A result already kept
+  serves again while the skills are as it measured them:
+  `git -C ~/.local/share/jig log -1 --format=%h -- plugins/jig/skills` is the commit
+  they last changed at.
+- **The reason comes before the edit, read from what the session did instead.** Each
+  run in the result names its `tracePath`, and the first assistant move in it is the
+  answer; a run that ended inside the cap leaves no trace unless the runner had
+  `--keep-temp`. A phrase that leans on a repository is tried in one before the miss
+  is put down to the measure: a throwaway copy of the plugin outside the checkout, the
+  case given a `context.scaffold_script` and more turns, run with `--scaffold`.
 - **A drop is an interval wholly below zero** on *fired when it should*, or wholly
-  above it on *fired when it should not*. One that holds zero is noise. Paste both
-  blocks into the pull request. A description is never tuned until a phrase passes: a
-  phrase that fails is a finding, and it stays.
+  above it on *fired when it should not*. One that holds zero is noise. The interval
+  is over a skill's six phrases and cannot leave zero until three of them move, so a
+  change aimed at one or two is read per phrase: which are gone from *not as its case
+  says*. Paste both blocks into the pull request. A description is never tuned until a
+  phrase passes: a phrase that fails is a finding, and it stays.
 - **Leave `--tag` out when the change moves a line between skills.** `retro`, `audit`,
   `impact-recap` and `start` each hold a near-miss that is a sibling's job.
 - **A new phrase is a new directory**: copy a neighbour's `case.yaml`. Add one when a
@@ -111,7 +121,9 @@ answers the runner's first-run question for a session that cannot be asked. A ru
 whose first move is a tool call, a skill or any other, stops at the one-turn cap, which
 the runner prints as `error: … Reached maximum number of turns (1)` and still grades:
 that line is the expected one. It also keeps that run's temp directory, `claude-eval-*`
-under the system's temp directory, so clear those after a long series. Why one turn, three runs and this runner is
+under the system's temp directory, so clear those after a long series. The runner
+leaves them read-only, so `chmod -R u+w` comes before the `rm -rf`, and the ones a kept
+result's `tracePath` names are its evidence. Why one turn, three runs and this runner is
 `docs/design.md` §3, *Whether a skill fires*.
 
 ## The ladder
