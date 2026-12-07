@@ -8,7 +8,7 @@
 //
 //   jig cost --rates rates.json ~/.claude/projects/<slug>/<id>.jsonl …
 //   jig cost --rates rates.json --dir ~/.claude/projects/<slug> --match "twice-weekly"
-//   jig sessions --agent reviewer --paths | xargs jig cost --rates rates.json
+//   jig sessions --skill jig:retro --paths | xargs jig cost --rates rates.json
 //
 // The rates file maps a model id to dollars per million tokens. Rates change, so write
 // it fresh from the current price list each time and keep its date:

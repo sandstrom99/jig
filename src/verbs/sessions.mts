@@ -13,14 +13,16 @@
 // Picks sessions by text in a user turn, by the subagent type they spawned, or by the
 // skill they called, which is how a skill reached by what the person said is found,
 // since only one typed as a slash command leaves text in a user turn. A skill goes by
-// the whole name the first look prints, a plugin's with its plugin first:
+// the whole name the first look prints, a plugin's with its plugin first. The examples
+// pick by what any account has, a command and an agent kind of the harness's own and a
+// skill of this plugin's, so each runs as written:
 //
-//   jig sessions --match '<command-name>/orchestrate</command-name>'
+//   jig sessions --match '<command-name>/compact</command-name>'
 //   jig sessions --skill jig:retro
-//   jig sessions --agent reviewer --since 2026-10-01
-//   jig sessions --agent reviewer --since 2026-10-13 --until 2026-10-19
-//   jig sessions --match '<command-name>/orchestrate</command-name>' --mark code='^Agent .*"subagent_type":"coder"' --mark pr='^Bash .*gh pr create' --grep notdone='## Not done' --bars
-//   jig sessions --match '<command-name>/orchestrate</command-name>' --since 2026-10-24 --count log='^Bash .*jig log ' --count cost='^Bash .*jig cost'
+//   jig sessions --agent general-purpose --since 2026-10-01
+//   jig sessions --agent general-purpose --since 2026-10-13 --until 2026-10-19
+//   jig sessions --skill jig:retro --mark measure='^Bash .*jig sessions ' --mark record='^Bash .*jig log edits append' --bars
+//   jig sessions --skill jig:retro --since 2026-10-24 --grep held='Held since last time' --count log='^Bash .*jig log ' --count cost='^Bash .*jig cost'
 //
 // Each session is one row: its date, wall and active minutes (a gap longer than --idle,
 // 15 by default, is idle), prompts, tool calls, agents spawned, messages sent to them,

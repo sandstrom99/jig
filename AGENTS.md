@@ -160,6 +160,8 @@ logical unit on `main`.
 What is this repository's own, and not the method's:
 
 - The install is `~/.local/share/jig`, the bin link `~/.local/bin/jig`.
-- Records live under `~/.local/state/jig/`. The first log is `orchestrate`.
+- Records live under `~/.local/state/jig/`. The logs this repository's own work writes
+  there are `edits`, by the retro and audit skills, and `fires`, by the measure of a
+  description.
 - No tracker is named here. A machine that tracks jig's own work does so through
   its own rules.
