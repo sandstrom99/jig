@@ -56,6 +56,6 @@ same per tool.
 ## It needs `jig`
 
 The skills call `jig` on PATH: `jig log`, `jig sessions`, `jig cost`, `jig sections`,
-`jig compare` and `jig draw bars`. Installing `jig` is the clone and `jig doctor --fix` in the repository's
-README; `jig doctor` says what is missing. A skill that finds no `jig` says so and does what it
-can by hand.
+`jig compare` and `jig draw bars`. Installing `jig` is the clone and `jig doctor --fix` in
+the repository's README; `jig doctor` says what is missing. A skill that finds no `jig`
+says so and does what it can by hand.

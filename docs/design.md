@@ -290,7 +290,8 @@ on the simulations and the trial of that day (§12).
   they read, and neither can fewer than six pairs, whose signs fall 64 ways. So 2
   against 2, 3 against 3 and 2 against 7 are told so, and four a side is the least that
   tells anything. The floor asks nothing of the shape of the numbers, which an interval
-  does.
+  does. One number a side shows no spread at all, so there no size is named from it:
+  the line says so, and gives that least.
 - **Two loose sets are read with Student's t on Welch's standard error, at the smaller
   side's count less one degrees of freedom.** The first reading took the degrees of
   freedom from Satterthwaite's estimate, the usual Welch test, and failed the mark set
@@ -343,7 +344,10 @@ on the simulations and the trial of that day (§12).
   since can still take rows, so the rows still needed are counted for that side, and a
   side before that no number since could make up for is called that. A ratio of sums
   is read through each row's pull on it. The two tables above the block are what they
-  were, byte for byte, and `--bars` and `--show` print no block.
+  were, byte for byte, and `--bars` and `--show` print no block. Each line is read on
+  its own at 1 in 20, so of twenty lines about one reads `moved` on a log where nothing
+  changed. A number named before the split was read stands, as a recorded edit's is;
+  one found by looking down the block is measured again.
 - **A verdict in the `edits` log is the comparator's.** `held` or `not-held` when it
   reads `moved`, by the direction, with the difference and its interval in `now` as
   printed, so a later reader can run the same split and check it. `noise` or `too few`

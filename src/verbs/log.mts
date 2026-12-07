@@ -22,8 +22,11 @@
 // rows since would tell a difference that size, or that it is too small to tell against
 // the rows before, however many follow. Those are the comparator's three answers,
 // and `jig compare --help` says how each is read. Split first at a date where nothing
-// changed: what reads `moved` there is the log's own drift. Under --json the block is a
-// third key, `moved`; --bars and --show print none.
+// changed: what reads `moved` there is the log's own drift. Each line is read on its own
+// at 1 in 20, so of twenty lines about one reads `moved` on a log where nothing changed:
+// a number named before the split was read stands, and one found by looking down the
+// block is measured again. Under --json the block is a third key, `moved`; --bars and
+// --show print none.
 //
 // Every writer holds `<name>.tsv.lock`, a directory, while it reads and writes: a schema
 // rewrite renames a new file over the log, and an append landing between its read and its

@@ -32,7 +32,8 @@
 // `too few` is a verdict of its own. Two sets that could be dealt between their sides in
 // fewer than 40 ways (2 and 2, 3 and 3, 2 and 7) cannot put the one deal seen below 1 in
 // 20, so no difference between them can be told from chance, whatever they read. Four a
-// side is the least that can, and under --paired six pairs.
+// side is the least that can, and under --paired six pairs. One number a side shows no
+// spread to size by, so there the third answer names that least and no size of its own.
 //
 // Run the same version again first. Two sets from one version, compared, show what the
 // measure does on its own: the interval they give is the noise a real change has to
@@ -202,7 +203,12 @@ export function run(argv: string[], stdin = (): string => readFileSync(0, "utf8"
   let c: Compared;
   if (opts.paired === true) {
     const p = pairs(before, after);
-    if (p.lone > 0) say(`${p.lone} labels have no pair in the other set and are left out`);
+    if (p.lone > 0)
+      say(
+        p.lone === 1
+          ? "1 label has no pair in the other set and is left out"
+          : `${p.lone} labels have no pair in the other set and are left out`,
+      );
     if (p.before.length === 0) throw new Error("no label is in both sets, so there is no pair");
     c = comparePaired(p.before, p.after);
   } else {

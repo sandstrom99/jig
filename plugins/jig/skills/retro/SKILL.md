@@ -182,7 +182,10 @@ more rows would tell a difference that size, or that it is too small to tell
 against the rows before, however many follow: then waiting settles nothing,
 and the report says so. `too few` is two sides too small to tell anything,
 whatever they read. Quote the line. A number is never called moved on two
-figures read side by side.
+figures read side by side. Each line is read on its own at 1 in 20, so of
+twenty lines about one reads `moved` on a log where nothing changed: a
+`moved` on a number nobody named before the split was read is a place to
+look again, not a finding.
 
 Split first at an earlier date where nothing changed. What reads `moved`
 there is the log's own drift, and a move of that size at the real date is
@@ -205,6 +208,8 @@ An edit the record says landed, and that has no verdict yet, has a split of
 its own: the day it landed, read from where its `landed` points, and its own
 number, counted the way its `measure` says on each side and read off the
 split's line for it, or from `jig compare` when it is counted per session.
+That number was named before the split was read, so its line stands however
+many others the block holds.
 An audit's edit has a fact where a retro's has a number: say whether it is
 true now. An edit still `proposed`, or `taken` with no `landed`, is looked
 for in the definition's history before it is called unmade. Each verdict is

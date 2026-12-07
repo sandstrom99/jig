@@ -163,6 +163,19 @@ describe("two loose sets", () => {
     assert.deepEqual([one.verdict, one.low, one.high], ["too few", null, null]);
   });
 
+  test("one number a side shows no spread, so no size is named from it", () => {
+    const c = compare([5], [7]);
+    assert.deepEqual([c.verdict, c.low, c.need], ["too few", null, null]);
+    assert.equal(
+      still(c),
+      "; neither side shows a spread to size by, and 4 a side is the least that tells anything",
+    );
+    // A yes against a no is one number a side as well.
+    assert.equal(compare([0], [1]).need, null);
+    // A side of several still lends the side of one its spread.
+    assert.deepEqual(compare([5], [7, 8, 9]).need, [4, 4]);
+  });
+
   test("a difference lost in the spread names sizes that then tell it", () => {
     const [a, b] = [TWELVE.slice(0, 4), plus(TWELVE.slice(0, 4), 1)];
     const small = compare(a, b);

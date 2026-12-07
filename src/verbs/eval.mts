@@ -111,9 +111,10 @@
 // an interval that spans zero is noise. Under a variant with a difference the interval
 // does not tell comes one more line: the cases at which a difference that size would be
 // told, and `too few` under six cases, where none can be (`jig compare --help`). `clean`
-// removes the checkouts and keeps cases, plants and runs. Pointers are checked against a checkout, so `where score` after a
-// `clean` reads 0 until `run` has made them again, which asks nothing twice. What `score`
-// could not read, and what a session was refused, it says on stderr.
+// removes the checkouts and keeps cases, plants and runs. Pointers are checked against a
+// checkout, so `where score` after a `clean` reads 0 until `run` has made them again,
+// which asks nothing twice. What `score` could not read, and what a session was refused,
+// it says on stderr.
 //
 // State lives under `<state>/eval/<repo>/`: `<state>` is `$XDG_STATE_HOME/jig`, or
 // `~/.local/state/jig`, and `<repo>` the directory that holds the repository's `.git`.

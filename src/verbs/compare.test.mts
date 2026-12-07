@@ -62,6 +62,14 @@ describe("two sets typed after their flags", () => {
     ]);
   });
 
+  test("one number a side names no size, only the least that tells anything", () => {
+    assert.deepEqual(jig(["--before", "5", "--after", "7"]).out, [
+      "before   n 1   mean 5.0",
+      "after    n 1   mean 7.0",
+      "too few  +2.0; neither side shows a spread to size by, and 4 a side is the least that tells anything",
+    ]);
+  });
+
   test("sizes of two widths line up, and a side past what it takes is not asked for more", () => {
     assert.deepEqual(
       jig(["--before", "11", "11", "--after", "8", "5", "8", "9", "5", "3", "5", "4", "8", "11"])
@@ -174,6 +182,9 @@ describe("--paired", () => {
     const r = jig([file("l1.txt", `${one}gone 1\n`), file("l2.txt", `${two}new 0\n`), "--paired"]);
     assert.equal(r.status, 0);
     assert.deepEqual(r.err, ["· 2 labels have no pair in the other set and are left out"]);
+    assert.deepEqual(jig([file("s1.txt", `${one}gone 1\n`), file("s2.txt", two), "--paired"]).err, [
+      "· 1 label has no pair in the other set and is left out",
+    ]);
   });
 
   test("bare numbers pair by position, and want two sets of one size", () => {

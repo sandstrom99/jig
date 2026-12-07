@@ -105,8 +105,8 @@ jig fires ~/.local/state/jig/fires/<branch> --baseline ~/.local/state/jig/fires/
   block `jig fires` names each difference it does not tell with the phrases it would
   take. The interval is over a skill's six phrases and cannot leave zero until three of
   them move, so a change aimed at one or two is read per phrase: which are gone from
-  *not as its case says*. Paste both blocks into the pull request. A description is never tuned until a
-  phrase passes: a phrase that fails is a finding, and it stays.
+  *not as its case says*. Paste both blocks into the pull request. A description is
+  never tuned until a phrase passes: a phrase that fails is a finding, and it stays.
 - **Leave `--tag` out when the change moves a line between skills.** `retro`, `audit`,
   `impact-recap` and `start` each hold a near-miss that is a sibling's job.
 - **A new phrase is a new directory**: copy a neighbour's `case.yaml`. Add one when a

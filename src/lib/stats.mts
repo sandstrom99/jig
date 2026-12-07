@@ -151,6 +151,13 @@ export function enough(n1: number, n2: number): boolean {
   return false;
 }
 
+/** The least two equal sides can hold and tell anything: the first size dealt 40 ways. */
+const SIDE_FLOOR = ((): number => {
+  let n = 2;
+  while (!enough(n, n)) n++;
+  return n;
+})();
+
 export type Verdict = "moved" | "noise" | "too few";
 /** Which side can still take runs: both arms of a trial, or only the side since a date. */
 export type Grow = "both" | "after";
@@ -242,15 +249,11 @@ function loose(before: Side, after: Side, grow: Grow): Compared {
   };
   if (verdict === "moved") return { ...base, need: [n1, n2] };
   if (diff === 0) return { ...base, need: null };
+  // One number a side shows no spread at all, and a size named from none would be made up.
+  if (n1 < 2 && n2 < 2) return { ...base, need: null };
 
   // A side of one number shows no spread of its own, so it is lent the other side's.
-  const v1 = share
-    ? shareSpread(before.value, n1)
-    : n1 >= 2
-      ? before.variance
-      : n2 >= 2
-        ? after.variance
-        : 0;
+  const v1 = share ? shareSpread(before.value, n1) : n1 >= 2 ? before.variance : after.variance;
   const v2 = share ? shareSpread(after.value, n2) : n2 >= 2 ? after.variance : v1;
   const sizes = (size: number): [number, number] => [
     grow === "after" ? n1 : Math.max(n1, size),
@@ -395,6 +398,8 @@ export function still(c: Compared, runs = "run"): string {
   const unit = c.paired ? "pair" : runs;
   if (c.diff === 0)
     return `; the ${c.share ? "shares" : "means"} are equal, so no number of ${unit}s tells them apart`;
+  if (!c.paired && c.n[0] < 2 && c.n[1] < 2)
+    return `; neither side shows a spread to size by, and ${SIDE_FLOOR} a side is the least that tells anything`;
   const extra = more(c);
   if (extra === null || c.need === null)
     return `; no number of ${unit}s within reach would tell a difference this size`;
