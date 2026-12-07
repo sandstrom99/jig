@@ -29,8 +29,8 @@
 //
 // It exists because `cloc` answers by language only, counts lock files and generated code,
 // and has no idea which directories are one thing. It is the size signal of the ladder,
-// the count an audit reads beside what each file holds. A port of agent-kit's `loc.py`;
-// the numbers agree, the text view moved from hand-drawn bars to `jig draw`.
+// the count an audit reads beside what each file holds. A port of a Python script,
+// `loc.py`; the numbers agree, the text view moved from hand-drawn bars to `jig draw`.
 
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { join } from "node:path";

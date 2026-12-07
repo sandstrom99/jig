@@ -58,9 +58,9 @@
 //
 // State lives under `<state>/eval/<repo>/`, the repo named after its git common directory:
 // `clone/`, `wt/`, `cases.json`, `premise.json`, `runs/<variant>/` and `reviewer/`. Nothing
-// about a target repository is ever written into this one. It is a port of agent-kit's
-// eval/explorer.py and eval/reviewer.py, reading the state they wrote as it is, and `score`
-// prints byte for byte what they printed, the bootstrap's draws aside.
+// about a target repository is ever written into this one. It is a port of two Python
+// scripts, eval/explorer.py and eval/reviewer.py, reading the state they wrote as it is,
+// and `score` prints byte for byte what they printed, the bootstrap's draws aside.
 
 import {
   existsSync,

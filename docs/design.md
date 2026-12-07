@@ -20,9 +20,9 @@ jigs.
 | Is | Is not |
 |---|---|
 | Tools that run, record, measure and improve coding agents and the skills that drive them, on any repository | A product's own tooling. That stays in the product, beside the code it knows |
-| The skills those tools serve, shipped as one plugin | Machine configuration. Rules, machine manifests and schedules stay in agent-kit |
-| The record, the measure, the retro and the drawing that any way of running agents can use | A way of working. The orchestrate skill and its agents are the person's own method and live in agent-kit; jig records, measures and draws for it and takes nothing of it |
-| The records every run leaves, and the verbs that read them | A tracker. cairn is the worklist, and jig knows no tracker |
+| The skills those tools serve, shipped as one plugin | Machine configuration. Rules, settings and schedules stay where the person keeps a machine's configuration |
+| The record, the measure, the retro and the drawing that any way of running agents can use | A way of working. The orchestrate skill and its agents are the person's own method and live in their own configuration; jig records, measures and draws for it and takes nothing of it |
+| The records every run leaves, and the verbs that read them | A tracker. The worklist is whatever the person tracks work in, and jig knows no tracker |
 | One command on PATH | An MCP server, a daemon, a web page |
 
 ### The loop it exists to serve
@@ -51,22 +51,22 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Branch | Decision |
 |---|---|
 | Name | `jig`, the command and the repository. Short, free on every machine, and a workshop word that says what the thing does. `toolroom` was the runner-up: exact, but `tr` is taken and the command would be the whole word |
-| Scope | Tools about agents, measured on any repository. A tool that knows one product stays in that product. A fact about one machine stays in agent-kit. A tool that fits neither is probably one of these |
-| Language | TypeScript in `.mts`, run by Node 24 directly. No build step, and no second language: the Python these verbs replace was Python because agent-kit had no shared lib, and once one exists a 60-line `.mts` costs what a 60-line `.py` did |
+| Scope | Tools about agents, measured on any repository. A tool that knows one product stays in that product. A fact about one machine stays in that machine's configuration. A tool that fits neither is probably one of these |
+| Language | TypeScript in `.mts`, run by Node 24 directly. No build step, and no second language: the Python these verbs replace was Python because the repository it sat in had no shared lib, and once one exists a 60-line `.mts` costs what a 60-line `.py` did |
 | Dependencies | None at run time. A clone with Node on the machine is a working install. The dev dependencies are the gate and nothing else, pinned exactly |
-| Surface | One command, `jig <verb>`, in cairn's shape. A verb is one file under `src/verbs/`, its leading comment is its `--help`, every read verb takes `--json`, the answer goes to stdout and everything else to stderr, exit 0, 1 for a failure, 2 for wrong arguments |
-| Package | One package, not a workspace. cairn's monorepo exists so the CLI can import the backend's generated API; nothing here has a second package |
-| Shipping | A clone at `~/.local/share/jig`, kept at `main` and never worked in, is the install. `bin/jig` is linked into `~/.local/bin`. The plugin ships from `plugins/jig/` and the repository root is its marketplace. agent-kit's machine manifest names the marketplace, so a machine gets every tool in one line (§7) |
+| Surface | One command, `jig <verb>`, in the shape of the CLI §12 names. A verb is one file under `src/verbs/`, its leading comment is its `--help`, every read verb takes `--json`, the answer goes to stdout and everything else to stderr, exit 0, 1 for a failure, 2 for wrong arguments |
+| Package | One package, not a workspace. A workspace earns its place when one package imports what another generates, a CLI its backend's API; nothing here has a second package |
+| Shipping | A clone at `~/.local/share/jig`, kept at `main` and never worked in, is the install. `bin/jig` is linked into `~/.local/bin`. The plugin ships from `plugins/jig/` and the repository root is its marketplace. A machine gets every tool with the clone, the link and two plugin commands, by hand or from whatever sets that machine up (§7) |
 | Harness | Claude Code first. `src/lib/transcripts.mts` is the one module that knows its transcript format; a second harness is a second reader behind the same verbs, never a second set of verbs |
 | Records | Under `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. A run log is a TSV whose header the verb owns: a skill names the columns it fills, the verb writes the row, and a column the log does not know is an error, not a ragged row. Never inside a checkout (§5) |
 | Visuals | One verb, `jig draw <kind>`, is the agent's text UI: bars and trees, then whatever a report turns out to need, a table, a list. A kind is a few dozen lines in that one file, never a verb or a file of its own, available to any tool that benefits and required by none. The `draw` skill says what the verb takes and gives, and stops there. jig ships the ability and the one idea under it, print the data plainly and let something else draw it, since the same lines then feed an agent, a pipe and a picture. Which picture fits a point, how many, and where one goes in a pull request or a reply are a person's taste and live in that person's own rules: `start` asks what a tool shows and has no view on how, and `audit` holds no tool to a way of drawing |
 | Guide | jig is also how a tool starts. The `start` skill turns "we should build a tool for this" into a one-screen plan along the ladder, and the `audit` skill holds an existing tool to the same rules and names three edits. Both are reached by what the person says, never by a slash form: every skill the plugin ships that an agent should take unasked is open to model invocation and carries the person's own phrasings in its description, and whether it fires on them is measured with a plugin eval, the ladder's third rung, before anything is tuned |
 | Reports | What a skill hands the person is the result in plain words: the few things worth doing, each with the reason it costs something and the one change. The method's own vocabulary, rule numbers, rungs, a row-by-row table, stays in the session's working notes and goes to the person only when asked. The person decides from the report; they are never asked to read the skill to decode it |
 | Feedback | Feedback on how a jig skill reported, asked or worked is an edit to that skill here, by pull request, the same turn, never a note in one machine's memory: the person works from several machines and a memory steers one, while the plugin steers every session on every machine. The same holds for a tool a retro or an audit found wanting: the edit lands where the tool lives, the way that repository says work lands. A skill told the same thing twice was not edited the first time |
-| Orchestration | Not jig's. How the person runs agents on a task, the orchestrate skill and its explorer, coder and reviewer, is their way of working and lives in agent-kit. jig gives it the record (`jig log orchestrate`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
+| Orchestration | Not jig's. How the person runs agents on a task, the orchestrate skill and its explorer, coder and reviewer, is their way of working and lives in their own configuration. jig gives it the record (`jig log orchestrate`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
 | Dependency direction | Down only. A skill calls `jig …`. Code knows no skill, no model, no project and no tracker. What is one person's or one repository's, a path, a tracker, a budget, reaches a verb as a flag and sits in the skill under *In this repository* |
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
-| Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
+| Public shape | Public-shaped from the first commit: MIT, a README that starts with getting started, no private id, path, hostname or person in code, comments, fixtures or docs. No other project of the author's by name either: a neighbour is named by what it is, a product, a machine's configuration, a tracker, so the text reads the same for someone who has none of them, and the one place a source is cited by name is §12, where a reader can open it. Private on GitHub until the first retro round has run on the install; going public is then a flip, not a tidy-up |
 | Tracker | None named here. A machine that tracks jig's own work does so through its own rules |
 | Versions | `0.1.0` everywhere, no releases, no tags, no migrations yet. `git pull --ff-only` in the install is the update, and a breaking change says so in its pull request. Bumping the version on every skill change would make `claude plugin update` copy the plugin again, and is not taken while there are no releases: the reinstall after a pull is the plugin's update (§7) |
 
@@ -74,19 +74,20 @@ naming a skill: the skills are reached by what the person says, in their own wor
 
 ## 3. The ladder: how a tool grows here
 
-Taken from what worked, dated. Invyte's knowledge bundle went: format and code on day
-one; the skill and the measure on day two, because the first slice had been proved with
-a throwaway script and "a second slice would have cost the same again"; the agent on day
-five, on the model the measure picked; the headless run and its schedule on day fifteen;
-the self-measuring logs after that. Every stage was taken when the one before had been
-done by hand and was about to be done again.
+Taken from what worked, dated. In the product this method was first used on, a bundle of
+knowledge for its agents went: format and code on day one; the skill and the measure on
+day two, because the first slice had been proved with a throwaway script and "a second
+slice would have cost the same again"; the agent on day five, on the model the measure
+picked; the headless run and its schedule on day fifteen; the self-measuring logs after
+that. Every stage was taken when the one before had been done by hand and was about to
+be done again. §12 has the dates and what they were read from.
 
 | Stage | What exists | The step up is taken when |
 |---|---|---|
 | 1 | A skill alone, `plugins/jig/skills/<name>/SKILL.md`, written after the procedure has been done by hand once | a throwaway script would be written a second time |
 | 2 | A verb, `src/verbs/<name>.mts`, with its test beside it, named in the skill | the skill is about to choose a model or spawn an agent |
 | 3 | A measure: an `eval` case set for that agent, points written before the first run | the tool has run by hand often enough that its budget and its failure modes are known |
-| 4 | A routine: agent-kit schedules `jig …` with a budget and a timeout; the verb knows neither the schedule nor the machine | a retro asks a question the records cannot answer |
+| 4 | A routine: the machine's scheduler runs `jig …` with a budget and a timeout; the verb knows neither the schedule nor the machine | a retro asks a question the records cannot answer |
 | 5 | A column in the tool's log, or a log of its own, for that question | the next retro |
 
 Three rules hold the ladder together:
@@ -185,7 +186,7 @@ temporary directory. Nothing lands in a checkout.
 ```
 ~/.local/state/jig/
 ├── log/<name>.tsv        one run log per tool, header first, tab-separated, UTF-8
-└── eval/<repo>/          cases, checkouts, runs and plants of one repository's evals (what was `~/.local/state/agent-kit-eval/<repo>/`, moved once, with the old root rewritten to the new in the recorded runs, since drift and some pointers were recorded as absolute paths)
+└── eval/<repo>/          cases, checkouts, runs and plants of one repository's evals (moved here once from the state directory of the scripts `eval` ports, with the old root rewritten to the new in the recorded runs, since drift and some pointers were recorded as absolute paths)
 ```
 
 A **run log** is a TSV because a person reads it in a terminal and a spreadsheet opens
@@ -236,8 +237,8 @@ AGENTS.md                    how to work here; CLAUDE.md adds what is Claude Cod
 
 A skill lives in `plugins/jig/skills/<name>/`,
 because that is where the plugin finds them and the plugin is how a machine gets them.
-There is no `content/` and no per-machine selection here: a machine takes the whole
-plugin or none of it, and agent-kit is where a machine says which.
+There is no per-machine selection here: a machine takes the whole plugin or none of it,
+and its own configuration is where it says which.
 
 ---
 
@@ -247,11 +248,11 @@ plugin or none of it, and agent-kit is where a machine says which.
 |---|---|
 | Install | `git clone https://github.com/sandstrom99/jig ~/.local/share/jig && ln -s ~/.local/share/jig/bin/jig ~/.local/bin/jig`. Node 24 on PATH is the one requirement; `jig doctor` says whether the rest holds |
 | Update | `git -C ~/.local/share/jig pull --ff-only`. Nothing to install after it |
-| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. Claude Code copies a directory plugin into its own cache, `~/.claude/plugins/cache/jig/jig/<version>/`, keyed by the version in `plugin.json`, so a pull in the install updates the verbs at once and the skills not at all while the version stays the same: `claude plugin update jig@jig` answers "already at the latest version" and keeps the old copy, and only a reinstall copies again, `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig`. agent-kit's apply compares the copy's content with the install's and does that reinstall when they differ |
-| agent-kit | A machine manifest line names the marketplace and the plugin; `agent-kit apply` runs the two commands above and `agent-kit status` reports drift. agent-kit knows the path and the plugin's name, and nothing else about jig |
+| The plugin | `claude plugin marketplace add ~/.local/share/jig`, once per machine, then `claude plugin install jig@jig` for every repository, or `"enabledPlugins": {"jig@jig": true}` in one repository's `.claude/settings.json`. Claude Code copies a directory plugin into its own cache, `~/.claude/plugins/cache/jig/jig/<version>/`, keyed by the version in `plugin.json`, so a pull in the install updates the verbs at once and the skills not at all while the version stays the same: `claude plugin update jig@jig` answers "already at the latest version" and keeps the old copy, and only a reinstall copies again, `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig` |
+| From a machine's own setup | Whatever sets a machine up, a dotfiles repository, a bootstrap script, a configuration tool, can run the clone, the link and the two plugin commands, and can redo the reinstall when the plugin's copy differs from the install. It needs the path and the plugin's name, and nothing else about jig. jig ships no such tool: every step in this table is the one typed by hand |
 | Where work happens | Never in the install. A development clone anywhere else, and worktrees beside it. `bin/jig` in a development clone runs that clone's `src/`, so `export PATH="$PWD/bin:$PATH"` puts the checkout's `jig` first for the length of a shell |
-| After a merge | Pull the install, then refresh the plugin's copy: `agent-kit apply`, or by hand `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig`. Not `claude plugin update jig@jig`, which does nothing at an unchanged version. Every session on the machine, and every routine agent-kit runs, uses `jig` from there; a session already open keeps the skills it loaded until it restarts |
-| Other machines | The same clone and link, which agent-kit's bootstrap of a new machine does. The devbox runs routines against its install |
+| After a merge | Pull the install, then refresh the plugin's copy: `claude plugin uninstall jig@jig --keep-data && claude plugin install jig@jig`. Not `claude plugin update jig@jig`, which does nothing at an unchanged version. Every session on the machine, and every scheduled run, uses `jig` from there; a session already open keeps the skills it loaded until it restarts |
+| Other machines | The same clone and link on each. A machine that only runs scheduled jobs runs them against its own install |
 
 ---
 
@@ -267,8 +268,8 @@ plugin or none of it, and agent-kit is where a machine says which.
 | Gate | `npm run verify`: format check, lint, type check, every test, about a second. Enforced three ways: a Claude Stop hook over the files a session changed, the pre-push hook, and CI on every pull request |
 | Dev dependencies | `typescript`, `@types/node`, `oxfmt`, `oxlint`. Nothing else, and nothing a verb imports |
 
-Not vite-plus, which cairn runs on: it pins TypeScript to 5.9 through its peer range,
-its task cache breaks esbuild on WSL2, and it brings pnpm. The gate here is four
+Not vite-plus, which the CLI of §12 runs on: it pins TypeScript to 5.9 through its peer
+range, its task cache breaks esbuild on WSL2, and it brings pnpm. The gate here is four
 packages and five npm scripts. If a web page ever arrives, revisit.
 
 ---
@@ -346,21 +347,23 @@ The rules the code under `src/` follows. Each has a file that shows it.
 ## 11. Explicitly not the path
 
 - **A generator, `jig new <verb>`.** The contract test plus one existing verb is the
-  scaffold, and it cannot go stale. Invyte's `create-skill` is a generator from March
-  2026 and matches nothing about how skills are built there now. The `start` skill is
+  scaffold, and it cannot go stale. The product of §12 has a generator for skills,
+  written in March 2026, and by that October it matched nothing about how skills were
+  built there. The `start` skill is
   the guide, not a generator: it ends with a plan, and the first change is made the way
   the repository it lands in says. A verb that lays down a verb's files comes, if ever,
   when that plan has been carried out by hand often enough to know what it writes.
-- **An MCP server.** cairn's reasons hold: the CLI is needed anyway for hooks and
-  routines, the shell is the surface agents use, and a second surface with the same
-  verbs is a second thing to keep true.
+- **An MCP server.** The reasons the CLI of §12 has none hold here: the CLI is needed
+  anyway for hooks and routines, the shell is the surface agents use, and a second
+  surface with the same verbs is a second thing to keep true.
 - **Python or shell for a tool.** The 2,812 lines of Python this repository replaces
   had no tests and no gate, and reached each other by relative path.
 - **vite-plus.** §8.
 - **Publishing to npm.** A clone is the install, and `git pull --ff-only` the update.
-- **A daemon or a cron of its own.** agent-kit's routines schedule; jig runs.
-- **Knowing a tracker.** Invyte's verification tools once filed GitHub issues themselves
-  and the decision that reversed it holds here: where findings go is the caller's.
+- **A daemon or a cron of its own.** The machine's scheduler schedules; jig runs.
+- **Knowing a tracker.** The same product's verification tools once filed GitHub issues
+  themselves, and the decision that reversed it holds here: where findings go is the
+  caller's.
 - **Per-machine selection of skills.** The plugin is one unit. A machine that wants
   none of it does not install it.
 - **A style guide.** Which picture fits which point, how a report is laid out, how a
@@ -374,16 +377,25 @@ The rules the code under `src/` follows. Each has a file that shows it.
 
 ## 12. Provenance
 
-- The verbs of round one are agent-kit's `retro` and `impact-recap` scripts, ported:
-  `runlog.py`, `sessions.py`, `sections.py`, `bars.py`, `session-cost.py`. Round two
-  ports `eval/explorer.py` and `eval/reviewer.py`.
+jig was taken from three other repositories of its author's. One is public and is cited
+by name. Two are private, so each is named by what it is: a name a reader cannot open
+cites nothing, and what stands in for it is what was read, the dates it covers and the
+day it was read. Where a source is private, the line is the author's account. None of
+the three is needed to use jig.
+
+- The verbs of round one are ports of the Python scripts of the `retro` and
+  `impact-recap` skills in the author's machine-configuration repository, which is
+  private: `runlog.py`, `sessions.py`, `sections.py`, `bars.py`, `session-cost.py`. Round
+  two ports `eval/explorer.py` and `eval/reviewer.py` from the same place.
 - The CLI shape, the install as a clone, the plugin from the repository, the contract
-  test and the gate enforced three ways are cairn's.
-- The lib, the conventions of §10 and the run-time rule of no dependencies are
-  Invyte's `tools/`.
-- The ladder of §3 is what Invyte's knowledge bundle did between 2026-10-05 and
-  2026-10-24, read back from its git history on 2026-10-27.
-- The size signal of §3 is agent-kit's `loc` skill, whose script `jig loc` ported on
-  2026-10-27 with its JSON held equal to the script's; the skill names the verb since.
-  The signals and the agent questions were set down the same day, before the first
-  retro on jig's own verbs.
+  test and the gate enforced three ways are those of
+  [cairn](https://github.com/sandstrom99/cairn), the author's worklist for coding
+  agents, as it stood when jig began on 2026-10-27.
+- The lib, the conventions of §10 and the run-time rule of no dependencies are those of
+  the tooling directory of a product the author works on, which is private.
+- The ladder of §3 is what a bundle of knowledge for that product's agents did between
+  2026-10-05 and 2026-10-24, read back from the product's git history on 2026-10-27.
+- The size signal of §3 is the `loc` skill of the machine-configuration repository,
+  whose script `jig loc` ported on 2026-10-27 with its JSON held equal to the script's;
+  the skill names the verb since. The signals and the agent questions were set down the
+  same day, before the first retro on jig's own verbs.

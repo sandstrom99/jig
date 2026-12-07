@@ -237,7 +237,7 @@ test("a disabled plugin warns with the enable", () => {
 
 test("no jig in the plugin list warns with the marketplace and the install", () => {
   const r = row(
-    diagnose(world({ run: () => listed([{ id: "cairn@cairn", enabled: true }]) })),
+    diagnose(world({ run: () => listed([{ id: "other@other", enabled: true }]) })),
     "plugin",
   );
   assert.equal(r.status, "warn");
