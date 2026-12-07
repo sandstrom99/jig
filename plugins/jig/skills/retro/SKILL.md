@@ -23,7 +23,7 @@ one thing that works, and what changed in it last.>
 2. *<number>* …
 3. *<number>* …
 
-_Held since last time: <the last edit> → <the number then, the number now>._
+_Held since last time: <each edit the record says landed> → <held or not: the number then, the number now>._
 _What the record can't show: <the column or marker to add, one line>._
 ```
 
@@ -69,9 +69,23 @@ either. An agent spawn leaves an `Agent` tool call with its `subagent_type`.
 The verb reads only user turns for `--match`, so a session that merely grepped
 for the marker does not count.
 
-**The last retro.** The pull request or commit that last changed the
-definition, and the sentences in the definition that cite run data. Those are
-the claims step 3 checks.
+**What the last look proposed.** A retro or an audit leaves each edit it
+proposes as rows of the `edits` log: the edit, the number it was to move, and
+what became of it.
+
+```bash
+jig log edits --where subject=<name> --show id --show status \
+  --show edit --show measure --show was --show now --show landed --show note
+```
+
+Rows with one `id` are one edit: `proposed`, then `taken` with where it landed
+or `left` with why, then `held` or `not-held` once a later look measured it.
+Those are the claims step 3 checks, with the sentences in the definition that
+cite run data. No `edits` log, or no row for this subject, makes this the
+first look: the claims are then what the pull request or commit that last
+changed the definition says it was for, and each one step 3 checks goes on
+record as its verdict row, with `edit` and `landed` filled as well, since no
+earlier row holds them.
 
 Numbers come from records, never from what a run's own summary claims.
 
@@ -150,6 +164,23 @@ For the sessions, run `jig sessions --since <date>`, and `--since` with
 window of a handful of runs proves little; say how many runs each side holds.
 A number that did not move is a finding too.
 
+An edit the record says landed, and that has no verdict yet, has a split of
+its own: the day it landed, read from where its `landed` points, and its own
+number, counted the way its `measure` says on each side. An audit's edit has
+a fact where a retro's has a number: say whether it is true now. An edit
+still `proposed`, or `taken` with no `landed`, is looked for in the
+definition's history before it is called unmade. Each verdict is a row, and
+the *Held since last time* line is written from those rows:
+
+```bash
+jig log edits append date=<today> subject=<name> source=retro id=<the edit's id> \
+  status=held was='<the number before it landed>' now='<the number since>'
+```
+
+`held` when the number moved the way the edit said it would, `not-held` when
+it did not. Too few runs since to say is no row: the line says so, and the
+next look measures it.
+
 ## 4. Pick the three
 
 Rank by the largest share of minutes, tokens or partials that one edit can
@@ -159,6 +190,28 @@ point. A point that cannot say in one plain line what gets better is not
 ready; measure more or drop it.
 
 Do nothing with the rest. They stay in this session, where the person can ask.
+
+The three are recorded before the report goes out, one row each, so an edit
+nobody answers is still on record:
+
+```bash
+jig log edits append date=<today> subject=<name> source=retro id=<two or three words> \
+  status=proposed edit='<the edit, as the report words it>' \
+  measure='<what is counted and how, so the next look counts the same thing>' \
+  was='<the number today>'
+```
+
+`subject` is the name the definition gives itself, the same at every look.
+`id` is a short name for the edit, `flag-ready-issues`, that no other edit of
+the subject has. When `append` answers `no log edits`, declare it and append
+again:
+
+```bash
+jig log edits schema --columns date,subject,source,id,status,edit,measure,was,now,landed,note
+```
+
+An edit the record shows was `left` is proposed again only when its number has
+moved since, and the point says so.
 
 ## 5. The visual
 
@@ -207,7 +260,11 @@ make, each choice is the point's own line, unchanged, never a restatement in
 code terms. An edit they pick is made where the subject lives, the way that
 repository's rules say work lands. Its pull
 request body carries a table of finding → edit with the number behind each,
-so the next retro can check it held.
+for whoever reviews it. What the next retro checks is the record, which
+follows the answer with one more row for each edit they spoke to:
+`status=taken landed=<the pull request or commit>` once it has one, or
+`status=left note='<why, in their words>'`. An edit they did not answer stays
+`proposed`.
 
 A finding that needed a transcript pass and could have been one log column
 becomes a proposed column, in the last line of the report.

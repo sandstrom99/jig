@@ -35,9 +35,12 @@ jigs.
    session leaves its transcript where the harness keeps it.
 3. **Retro.** `jig log`, `jig sessions`, `jig cost` and `jig sections` read those
    records, and the retro skill says which three edits would help most, with the number
-   behind each.
-4. **Improve.** The edit is made. A change to an agent is measured with `jig eval`
-   before it lands, and a change to a skill's description with the skill's fire cases.
+   behind each. Each edit is a row of the `edits` log before the person answers, with
+   the number it should move.
+4. **Improve.** The edit is made, and a row says where it landed, or that it was left.
+   A change to an agent is measured with `jig eval` before it lands, and a change to a
+   skill's description with the skill's fire cases. The next retro measures each landed
+   edit's number on both sides of its landing and records whether it held.
 5. **Ship.** A machine pulls the install, and every session on it has the new tool.
 
 Nothing in the loop is a person typing a number from memory. Every figure a retro shows
@@ -64,6 +67,7 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Foundations | Where a tool lives and what it is built on are its owner's. `start` names the homes by role, a product's repository, a machine's configuration, the person's own toolbox, and takes which repository fills each from the rules the person's sessions load. What the code is written in and which machines it runs on come from the home's own standards, then from those rules, and `start` asks only for what neither says; the answer goes in the plan. The Language row above binds this repository's source and nobody's tool. jig keeps no file of the answers, since the person's rules are already the place every session of theirs reads (§11) |
 | Reports | What a skill hands the person is the result in plain words: the few things worth doing, each with the reason it costs something and the one change. The method's own vocabulary, rule numbers, rungs, a row-by-row table, stays in the session's working notes and goes to the person only when asked. The person decides from the report; they are never asked to read the skill to decode it |
 | Feedback | Feedback on how a jig skill reported, asked or worked is an edit to that skill here, by pull request, the same turn, never a note in one machine's memory: the person works from several machines and a memory steers one, while the plugin steers every session on every machine. From someone who does not maintain jig it is an issue here, saying which skill, what was asked and what the session did, opened on their word. The same holds for a tool a retro or an audit found wanting: the edit lands where the tool lives, the way that repository says work lands. A skill told the same thing twice was not edited the first time |
+| Proposed edits | An edit a retro or an audit proposes is a prediction, that a number will move, and it is recorded as one, in the `edits` log (§5), before the person answers: the edit in the report's words, the number, and how the number is counted. What became of it is a later row, taken with where it landed or left with the person's reason, and the next look at the same tool counts each landed edit's number on both sides of its landing and writes whether it held. Before this the loop closed in a pull request body and in the next session's search for it: an edit nobody took left no trace, so the next look could propose it again, and nothing counted how much of the method's own advice held. Where that has been counted it is low (§12), which is the reason to count. The record is a run log the skills write with `jig log edits append`, so no verb, no file and no setting comes with it, and a person meets it as one line of the next report |
 | Orchestration | Not jig's. How the person runs agents on a task, the orchestrate skill and its explorer, coder and reviewer, is their way of working and lives in their own configuration. jig gives it the record (`jig log orchestrate`), the measure (`jig eval`), the retro and the drawing, and a change to the method is made there, never here. What jig may specialise in at that level is what serves any method: a run log, a measure of an agent file, a reading of the sessions |
 | Dependency direction | Down only. A skill calls `jig …`. Code knows no skill, no model, no project and no tracker. What is one person's or one repository's, a path, a tracker, a budget, reaches a verb as a flag and sits in the skill under *In this repository* |
 | Measurement | A measure exists before an agent or a model is chosen, and its points are written before the run. Numbers in a skill's text cite the run that produced them, with its date |
@@ -265,6 +269,10 @@ came with the first measure of the plugin's own skills.
 - **Setting a machine up, or updating it.** `doctor` already names the command for each
   thing a machine lacks, so running them is a flag on it, `--fix`. A `jig setup` would
   hold the same list a second time, and the two would drift.
+- **A ledger of proposed edits as a verb.** What a retro or an audit proposed, and what
+  became of it, is rows of a run log, `edits`, and `jig log` already appends, filters and
+  tallies those. A `jig edits` would be `jig log` under a second name, with a schema of
+  its own to keep true.
 
 ---
 
@@ -305,8 +313,34 @@ the result was called, usually the commit measured, and `claude` the harness ver
 since a new one can list skills differently. The result documents under `fires/` are the
 evidence behind a row and can be read again at any time; the row is the record.
 
+The `edits` log holds what a retro or an audit proposed and what became of it, one row
+per event and never a row rewritten, since a log only grows. Its columns, in order:
+`date`, `subject`, `source`, `id`, `status`, `edit`, `measure`, `was`, `now`, `landed`,
+`note`. `subject` is the tool, by the name its definition gives itself; `source` the
+skill that wrote the row; `id` a short name of the edit in two or three words, the same
+on every row about it. `status` runs `proposed`, then `taken` or `left`, then `held` or
+`not-held`. A `proposed` row carries the edit, how its number is counted (`measure`)
+and what the number was (`was`); a `taken` row where it landed; a `left` row the
+person's reason, in `note`; a verdict the number on each side of the landing, `was` and
+`now`, counted by the look that wrote it. An audit's edit has a fact where a retro's
+has a number, what will be true of the tool and what is true today. An edit nobody
+answered stays `proposed`, which is a trace too. A first look at a tool finds no row,
+so what it checks is the claim of the change that last touched the definition, and
+that verdict row carries `edit` and `landed` itself.
+
+`status` is a name the tally reads as the outcome, so `jig log edits` is the count from
+proposed to held with nothing built for it: `--by subject` gives it per tool, `--by
+source` per skill and `--by id` the life of each edit. The log is declared by whichever
+skill writes to it first, and the contract test holds the two declarations to each
+other (§9). It is one machine's, like every record here: an edit proposed on one
+machine is not on record on the next, and a look there starts from the pull request, as
+every look did before.
+
 A verb records nothing about itself in round one. The first retro on jig's own verbs is
-what says which column that would need.
+what says which column that would need. Of the skills, `retro` and `audit` leave their
+rows in `edits`, which is their run record as well, since a look is the rows of one
+date, subject and source. `start`, `draw` and `impact-recap` propose no edit and keep
+no record yet.
 
 ---
 
@@ -392,6 +426,9 @@ Markdown file under `plugins/jig/`, and holds them to each verb's `spec`:
   the synopsis;
 - a `jig <word>` opening a code span or a fenced line in a skill or the README is a
   verb, and a `--flag` after it is one that verb takes;
+- a log the plugin declares, with `jig log <name> schema --columns`, is declared with
+  the same columns everywhere, and a `COL=` handed to that log's `append` is one of
+  them;
 - every verb is a row in §4 and in the README. §4 may also hold a row for a verb that
   does not exist yet, since it is the plan as well as the contract; a row for a verb
   that does exist names only flags it takes.
@@ -531,6 +568,20 @@ the three is needed to use jig.
   name the install's folder as the skill's base directory. Until that day §7 said a
   session loads the cached copy and had a reinstall follow every pull; no session was
   started on a changed skill to watch it load, and no harness older than 2.1.308 was read.
+- That a proposed edit is recorded as a prediction and checked at the next look (§2,
+  *Proposed edits*) takes its shape from *Agentic Harness Engineering* (arXiv
+  2604.25850, read on 2026-12-07 in its fifth version). There an agent edits a coding
+  agent's harness, each edit carries an entry naming its evidence, its cause, the fix
+  and the tasks it expects to fix or to put at risk, and the next round sets those
+  against what the tasks did. Its predicted fixes came true at a precision of 33.7%, a
+  mean over nine rounds on one benchmark and one model, against 6.5% by chance, and its
+  predicted regressions at 11.8% against 5.6%. jig takes the entry and the check and
+  leaves the loop: there a verdict reverts an edit, here a person picks and nothing is
+  undone for them. The need was read the same day on the machine jig was written on:
+  the three sessions there that had called `retro` or `audit` left what they proposed
+  in a reply and, where an edit was made, in its pull request, and a run log of the
+  author's own that keeps one proposed edit a run in a column had no column for what
+  became of any.
 - The size signal of §3 is the `loc` skill of the machine-configuration repository,
   whose script `jig loc` ported on 2026-10-27 with its JSON held equal to the script's;
   the skill names the verb since. The signals and the agent questions were set down the

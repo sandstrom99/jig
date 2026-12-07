@@ -49,6 +49,22 @@ A tool is rarely one file. Before judging, list what it is made of:
 And its history: `git log --format='%h %ad %s' --date=short -- <each file>` says in which
 order the parts came, which is the first thing the ladder asks.
 
+And what earlier looks proposed for it, which no file of the tool holds:
+
+```bash
+jig log edits --where subject=<name> --show id --show status \
+  --show edit --show measure --show was --show now --show landed --show note
+```
+
+Rows with one `id` are one edit: `proposed`, then `taken` with where it landed or `left`
+with why, then `held` or `not-held` once a later look checked it. No `edits` log, or no
+row, makes this the first look. An edit that was `taken` is not proposed again: unless a
+row already says, whether what its `measure` promised is true now is one more row,
+`status=held` or `status=not-held` with `now='<what is true today>'`, and a clause of the
+report. One that
+was `left` is proposed again only when it is still among the three, and its line says it
+was left before.
+
 ## 2. The rules
 
 Each rule is a sentence true of a well-built tool, where to look, and what goes wrong
@@ -100,6 +116,24 @@ this tool, never the rule's number: "it keeps no record of its runs, so any late
 question about it is memory rather than measurement", not "breaks rule 4". The person
 has not read this file, and a number asks them to before they can judge the edit.
 
+The three are recorded before the report goes out, one row each in the `edits` log, so an
+edit nobody answers is still on record and the next look at the tool can say what became
+of it:
+
+```bash
+jig log edits append date=<today> subject=<name> source=audit id=<two or three words> \
+  status=proposed edit='<the Edit line>' \
+  measure='<what will be true of the tool once the edit is made>' was='<what is true today>'
+```
+
+`subject` is the name the tool's definition gives itself, the same at every look. `id` is
+a short name for the edit, `log-of-its-own`, that no other edit of the subject has. When
+`append` answers `no log edits`, declare it and append again:
+
+```bash
+jig log edits schema --columns date,subject,source,id,status,edit,measure,was,now,landed,note
+```
+
 ## The report
 
 ```
@@ -122,7 +156,10 @@ sentence above the list, when it changes which edit to take first.
 
 Write in the language of the request. When the person picks an edit, it is made where the
 tool lives, the way that repository says work lands, and the `start` skill's plan shape
-fits a tool that is being brought up a rung.
+fits a tool that is being brought up a rung. The record follows the answer with one more
+row for each edit they spoke to: `status=taken landed=<the pull request or commit>` once
+it has one, or `status=left note='<why, in their words>'`. An edit they did not answer
+stays `proposed`.
 
 ## After the report
 
