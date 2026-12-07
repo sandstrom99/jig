@@ -126,6 +126,19 @@ leaves them read-only, so `chmod -R u+w` comes before the `rm -rf`, and the ones
 result's `tracePath` names are its evidence. Why one turn, three runs and this runner is
 `docs/design.md` §3, *Whether a skill fires*.
 
+What a session does once a skill is reached is tried the same way, with more turns and the
+tools the work needs (read on 2026-12-07, Claude Code 2.1.327). A tool the runner gates,
+Write, Edit or Bash, is granted twice, in the case's `allowed_tools` and with
+`--allow-tools` on the runner, or the run goes on without it and prints `not granted`. The
+runner refuses to grant Bash on a machine whose Docker credential store holds a symbolic
+link, which Docker Desktop's WSL integration leaves there; the refusal is its guard and is
+not worked around. A session that needs a shell, as one that writes a log does, is then
+run headless in a scaffolded directory, `claude -p --setting-sources project --plugin-dir
+<the copy> --no-session-persistence`: it loads the copy's skills beside the harness's own
+and none of the machine's rules, skills or plugins, which the run's init record lists,
+and it leaves no transcript. `XDG_STATE_HOME` points at a throwaway, and Bash is allowed
+for `jig` and `git` alone, where a command holding `$VAR` or `$(…)` is refused.
+
 ## The ladder
 
 A tool here starts as a skill, becomes a verb when a throwaway script would be

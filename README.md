@@ -63,9 +63,11 @@ that make and keep them:
   ever types a tab-separated line from memory.
 - **Measure.** The sessions a tool ran in, read from the harness's own transcripts:
   minutes by phase, errors, redos, tokens by agent kind, cost.
-- **Improve.** An agent file is measured against gold from real merged changes before a
-  change to it lands, and a skill's description against saved phrases that should reach
-  it and near-misses that should not.
+- **Improve.** An edit a retro or an audit proposes goes on record with the number it
+  should move, taken or left, and the next look says whether the number moved. An agent
+  file is measured against gold from real merged changes before a change to it lands,
+  and a skill's description against saved phrases that should reach it and near-misses
+  that should not.
 - **Ship.** Every machine gets every tool from one clone, and every session on it gets
   the skills from one plugin.
 
