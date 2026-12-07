@@ -313,7 +313,7 @@ what says which column that would need.
 ## 6. Repository layout
 
 ```
-bin/jig                      the command: a bash 3.2 shim that resolves its symlink and execs node on src/main.mts
+bin/jig                      the command: a bash 3.2 shim that resolves its symlink, refuses a node too old and execs node on src/main.mts
 src/
   main.mts                   verb dispatch; --help and --version answered once, before any verb runs
   lib/                       the shell every verb runs in; imports only node: and other lib files
@@ -364,7 +364,7 @@ and its own configuration is where it says which.
 
 | | |
 |---|---|
-| Runtime | Node 24 or later. It strips the types itself, so `.mts` runs as written and a clone is the install. `bin/jig` execs whatever `node` is on PATH |
+| Runtime | Node 24 or later. It strips the types itself, so `.mts` runs as written and a clone is the install. `bin/jig` execs whatever `node` is on PATH, after asking its version: an older one cannot load a `.mts` file and would die in a stack trace before `doctor` could name it, so the shim says in one line which Node jig needs and which it found |
 | Types | TypeScript 7, the native compiler, pinned exactly in `package.json`, used for the check and nothing else. `erasableSyntaxOnly`: no enums, namespaces or parameter properties, since Node strips types without understanding them. `strict` on from the first file |
 | Modules | `"type": "module"` and `.mts` everywhere, every relative import with its extension, resolved as `nodenext` so the check fails on an import Node would fail on |
 | Format and lint | oxfmt and oxlint, defaults, pinned exactly. Markdown is left as written |
