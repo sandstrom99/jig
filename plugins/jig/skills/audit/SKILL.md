@@ -67,14 +67,18 @@ when it is broken. Mark each `holds`, `breaks` or `n/a`, with one clause of evid
 | 9 | A helper two tools need lives once, in a lib | duplicated functions across its files, or across it and its neighbours | a fix lands in one copy |
 | 10 | Tests sit beside the code and touch no real state or network | the test files; what they read and write | a test that passes locally and never runs in the gate, or one that writes to the person's state |
 | 11 | A read takes `--json`; a write that reaches outside the tool's own state, a repository, a console, a deployment, previews first and changes only with `--apply` | the verbs' flags and headers | an agent parses prose, or runs the form that changes the world by accident |
-| 12 | It draws through `jig draw`, never hand-aligned blocks of its own | `grep` for `█`, `padEnd`, `ljust` in the code; `--bars` in its flags | every tool hand-aligns differently and none fits a phone |
-| 13 | It says what it is not: the rungs, kinds and cases left for later are written down | the design, the README, the skill's last section | a reader cannot tell a decision from an omission |
-| 14 | Nothing private is in it: no private id, path, hostname or person in code, comments, fixtures or docs | `grep` for ticket ids, home paths, hostnames, names | the tidy-up before sharing is a rewrite |
-| 15 | Each file and area is one thing a reader can name, at the size what it does needs | the lines per file and per area of its tree, counted over the tracked files (`jig loc --repo <dir>` for the areas, `jig loc --files <area>` for the files of one), read beside what each file holds. No figure is a threshold: the evidence is the count and what is in the file | a file that carries several things is edited for one and breaks for another, and the tool's shape cannot be read from its listing |
+| 12 | It says what it is not: the rungs, kinds and cases left for later are written down | the design, the README, the skill's last section | a reader cannot tell a decision from an omission |
+| 13 | Nothing private is in it: no private id, path, hostname or person in code, comments, fixtures or docs | `grep` for ticket ids, home paths, hostnames, names | the tidy-up before sharing is a rewrite |
+| 14 | Each file and area is one thing a reader can name, at the size what it does needs | the lines per file and per area of its tree, counted over the tracked files (`jig loc --repo <dir>` for the areas, `jig loc --files <area>` for the files of one), read beside what each file holds. No figure is a threshold: the evidence is the count and what is in the file | a file that carries several things is edited for one and breaks for another, and the tool's shape cannot be read from its listing |
 
 Not every rule applies to every tool. A tool that lives in a product's own tooling
-follows that repository's standards for file shape and testing, and rules 1 to 8, 12, 13
-and 15 still hold for it. A rule marked `n/a` says why in a word.
+follows that repository's standards for file shape and testing, and rules 1 to 8, 12 and
+14 still hold for it. A rule marked `n/a` says why in a word.
+
+No rule is about taste. How a tool draws, which language it is written in and how its
+report is laid out are its owner's to choose, and an audit that marked one down for them
+would be telling a person how to work. A rule is here because its reason holds on a
+stack this file has never seen.
 
 ## 3. The rung
 

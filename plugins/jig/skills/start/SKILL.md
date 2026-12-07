@@ -1,6 +1,6 @@
 ---
 name: start
-description: Start a tool the jig way, or decide whether something should be a tool at all. Use the moment someone says, in their own words, "we should build a tool for this", "I think we should build X with jig", "automate this", "make a skill or a script or an agent for X", "is this worth a tool", "how would I start on a tool that…", or asks where a new tool belongs and what it needs on day one; nobody has to name the skill. Walks the ladder: what is done by hand today, where the tool lives (the product, agent-kit or jig), which rung this is, what it is called, the record it keeps from its first run, how it is proved, how it draws, and what is deliberately not built yet. Ends with a one-screen plan, never with code.
+description: Start a tool the jig way, or decide whether something should be a tool at all. Use the moment someone says, in their own words, "we should build a tool for this", "I think we should build X with jig", "automate this", "make a skill or a script or an agent for X", "is this worth a tool", "how would I start on a tool that…", or asks where a new tool belongs and what it needs on day one; nobody has to name the skill. Walks the ladder: what is done by hand today, where the tool lives (the product, agent-kit or jig), which rung this is, what it is called, the record it keeps from its first run, how it is proved, what it shows a person, and what is deliberately not built yet. Ends with a one-screen plan, never with code.
 disable-model-invocation: false
 argument-hint: "<the thing to build, in a sentence>"
 ---
@@ -106,14 +106,17 @@ procedure's own example, with the result in hand. For an agent, the measure of r
 and the model chosen by it rather than by habit. The plan carries this line, because a
 brief without it is one the coder fills in out of sight.
 
-## 6. How it shows
+## 6. What it shows a person
 
-A tool that has a split, a before and an after or a ranking to show prints the panels
-and lets `jig draw bars` draw them: a `--bars` flag whose stdout is one panel per block,
-a title line then `label value` lines, the shape the `draw` skill describes. Never
-hand-aligned blocks inside the tool. The tool's skill then says `<tool> --bars | jig
-draw bars`, and a person at a terminal gets the same picture. A table or a tree is the
-`draw` skill's rules, by hand, until `jig draw` grows that kind.
+Ask whether the tool has anything a person will look at: a split, a ranking, a before
+and an after, a shape. If it has, the plan says what, and how the person wants to see
+it. That is theirs to say, and their own rules may already say it; this skill has no
+view on how a picture should look.
+
+One thing is worth offering whatever they pick: a tool that prints its numbers plainly
+under a flag can be drawn by anything. `jig draw bars` is one renderer for that shape,
+a title line then `label value` lines per panel, and the `draw` skill says what it
+takes. A tool that draws its own way is not built wrong.
 
 ## 7. What is not built yet
 
@@ -134,7 +137,7 @@ Rung:            <1 to 5>, because <what exists today>
 Called:          <name>; <the command or the slash form a session will use>
 Record:          jig log <name> schema --columns <…>; appended by <which step>
 Proof:           <the command, and what passing prints>
-Draws:           <nothing | --bars into jig draw bars | a table by the draw skill's rules>
+Shows:           <nothing | what a person will look at, and how they want it drawn>
 Not yet:         <one line each>
 First change:    <the one pull request, in a sentence>
 ```

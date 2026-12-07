@@ -27,7 +27,7 @@ claude plugin install jig@jig
 The plugin gives a session five skills, each reached by what you say rather than by its
 name: `retro` measures where a skill, an agent or a tool is slow, expensive or unreliable;
 `impact-recap` writes a short, shareable recap of what an agent or a routine has done and
-cost; `draw` says which text view fits a point; `start` answers "we should build a tool for this" with where
+cost; `draw` says what `jig draw` renders and what it takes; `start` answers "we should build a tool for this" with where
 it belongs, which rung of the ladder it is and what it keeps from its first run; and
 `audit` answers "is there something jig would improve in this tool" with three edits.
 
