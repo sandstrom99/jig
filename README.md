@@ -2,9 +2,28 @@
 
 **Tools about coding agents: run them, record what they did, measure it, improve them.**
 
-One command, `jig`, with verbs, and a Claude Code plugin shipped from this repository
-with the skills those verbs serve. Nothing is built: Node 24 runs the source,
-so a clone is the install.
+A jig holds the work and guides the tool, so the same cut comes out right every time. A
+skill or an agent definition does that for a model. This is the toolroom where those get
+made and kept sharp: one command on PATH, and a Claude Code plugin with five skills. No
+server, no daemon, no web page.
+
+Say you changed a skill, and its runs feel faster now. Six runs before and six after, in
+minutes:
+
+```console
+$ jig compare --before 41 38 44 40 39 43 --after 36 40 35 42 38 37
+before   n 6   mean 40.8
+after    n 6   mean 38.0
+noise    -2.8 [-6.5,+0.8]; about 14 a side would tell a difference this size, 8 more each
+```
+
+Not yet. Six runs a side cannot tell a difference that small, and jig says how many more
+would. That is the idea all the way through: leave a record, measure it, and call a
+change an improvement when the number says so.
+
+> [!WARNING]
+> jig is early. Its shape still changes, there are no releases or migrations yet, and a
+> breaking change to a verb or a record lands on `main` with a note in its pull request.
 
 ## Get started
 
@@ -15,49 +34,76 @@ git clone https://github.com/sandstrom99/jig ~/.local/share/jig
 ~/.local/share/jig/bin/jig doctor --fix
 ```
 
-The clone is the install. `jig doctor` prints one row per thing a working install needs,
-each failing row with the command that fixes it, and `--fix` runs those commands: it links
-`jig` into `~/.local/bin` and gives Claude Code the plugin. Without `--fix` it changes
-nothing and prints the same commands, to run by hand. One thing is left to you: if the
-`path` row still fails, it prints the line that puts `~/.local/bin` on PATH, for your
-shell's startup file.
+That is the whole install. Nothing is built: Node runs the source, so the clone is the
+install. `jig doctor` prints one row per thing a working install needs, and beside each
+failing row the command that fixes it. `--fix` runs those commands: it links `jig` into
+`~/.local/bin` and gives Claude Code the plugin. Without `--fix` it changes nothing.
 
-Then take a first look at your own sessions, before building anything:
+One thing stays yours. If the `path` row still fails, it prints the line that puts
+`~/.local/bin` on PATH, for your shell's startup file.
+
+### Look at your own sessions
+
+Before you build anything, see what is already there:
 
 ```bash
 jig sessions
 ```
 
 It reads the transcripts Claude Code already keeps and prints one summary of all of them:
-sessions and active minutes, tool errors by their text, the agents spawned and their
-tokens, the cost Claude Code recorded, and the skills and slash commands that ran, each
-with the sessions it ran in. Pick one of those names to see its sessions row by row:
-`jig sessions --skill NAME`, or `--agent NAME`, or `--match TEXT` for something you typed.
 
-The plugin gives a session five skills, each reached by what you say rather than by its
-name: `retro` measures where a skill, an agent or a tool is slow, expensive or unreliable;
-`impact-recap` writes a short, shareable recap of what an agent or a routine has done and
-cost; `draw` says what `jig draw` renders and what it takes; `start` answers "we should build a tool for this" with where
-it belongs, which rung of the ladder it is and what it keeps from its first run; and
-`audit` answers "is there something jig would improve in this tool" with three edits.
+- sessions and active minutes
+- tool errors, by their text
+- the agents spawned, and their tokens
+- the cost Claude Code recorded
+- the skills and slash commands that ran, each with the sessions it ran in
 
-None of them tells you what to build on. Where a tool lives, what it is written in and
-how it draws are yours: `start` reads your own rules and asks for what they do not say.
+Pick a name from that last line to see its sessions row by row: `jig sessions --skill
+NAME`, or `--agent NAME`, or `--match TEXT` for something you typed.
 
-Update with `git -C ~/.local/share/jig pull --ff-only`. The verbs change at once and the
-skills at a session's next start, since Claude Code reads the plugin from the clone.
-`jig doctor` says when the clone has fallen behind its origin, and `jig doctor --fix`
-pulls it.
+### Say what you want
 
-> [!WARNING]
-> jig is early. Its shape still changes, there are no releases or migrations yet, and a
-> breaking change to a verb or a record lands on `main` with a note in its pull request.
+The plugin gives a session five skills. Nobody has to name one: each is reached by what
+you say.
+
+| Say something like | Skill | What it does |
+|---|---|---|
+| "Every Monday I go through last week's failed CI runs by hand and copy the flaky tests into a doc. Could this be automated?" | `start` | says where the tool belongs, which rung of the ladder it is and what it keeps from its first run |
+| "How is my review agent doing? Is it earning its keep?" | `retro` | measures where a skill, an agent or a tool is slow, expensive or unreliable, and names the three edits that would help most |
+| "I wrote the reviewer agent in a hurry last month. Is it built right?" | `audit` | holds a tool to jig's rules and comes back with the three edits that would bring it in line |
+| "Give me some fun stats about the review agent that I can share with the team on Friday." | `impact-recap` | writes a short, shareable recap of what an agent or a routine has done and cost |
+| "Show these as text bars: staging 35, ops 29, production 21." | `draw` | says what `jig draw` renders and what it takes, so the bars are drawn and not lined up by hand |
+
+Every phrase in that table is one the skills are measured against, kept under
+[plugins/jig/evals/fires](plugins/jig/evals/fires).
+
+None of the skills tells you what to build on. Where a tool lives, what it is written in
+and how it draws are yours: `start` reads your own rules and asks for what they do not say.
+
+### Keep it current
+
+```bash
+git -C ~/.local/share/jig pull --ff-only
+```
+
+The verbs change at once and the skills at a session's next start, since Claude Code
+reads the plugin from the clone. `jig doctor` says when the clone has fallen behind its
+origin, and `jig doctor --fix` pulls it.
 
 ## What it is
 
-A jig holds the work and guides the tool so the same cut comes out right every time. A
-skill or an agent definition does that for a model, and this repository holds the tools
-that make and keep them:
+The first line of this page is a loop. A tool runs, leaves a record, gets measured, and
+is improved on what the measure says. The verbs and the skills each sit somewhere on it:
+
+```text
+  run ───────► record ───────► measure ───────► improve
+  a skill      jig log         jig sessions     retro, audit
+  an agent                     jig eval         jig compare
+   ▲                           jig fires           │
+   └───────────────────────────────────────────────┘
+```
+
+What this repository holds for it:
 
 - **Record.** A run leaves one row in its log, with columns the log owns, so no agent
   ever types a tab-separated line from memory.
