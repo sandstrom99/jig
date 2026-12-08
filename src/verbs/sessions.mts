@@ -700,7 +700,9 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
   if (look) {
     answer(false, agg, (a) => lookLines(a, greps, counts));
     if (sessions.length > 0)
-      say("every session, as none was picked: --skill, --agent or --match narrows to a tool's");
+      say(
+        "this is every session; next: pick a name above and run jig sessions --skill NAME, --agent NAME or --match TEXT",
+      );
     return 0;
   }
   answer(false, agg, (a) => textLines(sessions, a, marks, greps, counts));

@@ -597,7 +597,7 @@ test("with no pick every session is one summary, then the skills and commands to
   assert.equal(out, GOLDEN_LOOK);
   assert.equal(
     err,
-    "· every session, as none was picked: --skill, --agent or --match narrows to a tool's\n",
+    "· this is every session; next: pick a name above and run jig sessions --skill NAME, --agent NAME or --match TEXT\n",
   );
 });
 
