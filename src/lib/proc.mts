@@ -131,10 +131,17 @@ export function run(cmd: string, args: string[], opts: RunOpts = {}): Promise<Ru
         timedOut = true;
         child.kill("SIGKILL");
       }, opts.timeoutMs);
+    // A CLI can exit before it consumes a long prompt. Wait for its own
+    // diagnostic and reject a partial write even if the child exits zero.
+    let inputError: string | undefined;
+    child.stdin?.on("error", (e) => {
+      inputError = e.message;
+    });
     child.on("error", (e) => settle(null, e.message));
     child.on("close", (code, signal) => {
       if (timedOut) settle(null, `${cmd} timed out after ${opts.timeoutMs} ms`);
       else if (code === null) settle(null, `${cmd} was killed by ${signal}`, signal);
+      else if (inputError) settle(code || null, err || inputError);
       else settle(code);
     });
     if (opts.input !== undefined) child.stdin?.end(opts.input);

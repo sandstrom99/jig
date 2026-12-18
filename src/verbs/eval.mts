@@ -5,7 +5,7 @@
 //   jig eval where score --repo DIR [--baseline V]
 //   jig eval where clean --repo DIR
 //   jig eval review run --repo DIR <agent.md|agent.toml>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]
-//   jig eval review score --repo DIR [--baseline V] [--calls NAME=REGEX]…
+//   jig eval review score --repo DIR [--judge CLI:MODEL] [--baseline V] [--calls NAME=REGEX]…
 //   jig eval review clean --repo DIR
 //
 // Two jobs an agent can be given, each measured variant against variant on the same
@@ -14,8 +14,8 @@
 // roles with Codex. Codex roles use one double-quoted string per field (name,
 // description, developer_instructions and optional model, model_reasoning_effort).
 // Codex runs use ephemeral exec, read-only for where, workspace-write for review,
-// without user config or hooks. Its review judge uses read-only exec. Tool lists,
-// --allow and --with-agent are Claude-specific. Unreported metrics print as dashes.
+// without user config or hooks. Tool lists, --allow and --with-agent are
+// Claude-specific. Unreported metrics print as dashes.
 // Any that does one of the jobs can be measured, and two versions of it are two
 // variants. The numbers compare variants; none is a score to read on its own.
 //
@@ -36,7 +36,7 @@
 // The questions were written after the fix and often name identifiers, so they are easier
 // than real ones.
 //
-// `run` asks each agent file every case as `claude -p --agent <variant>`, with your user
+// For Markdown, `run` asks each agent file every case as `claude -p --agent <variant>`, with your user
 // settings and the agent's own model, effort and turn limit, in a detached checkout of
 // the case's parent commit. The checkout sits in a clone that shares the repository's
 // objects and has every ref and reflog deleted, so no session can find the fix in history.
@@ -86,20 +86,31 @@
 // your own for the sort of fault, printed beside it. No comment, name or string in a
 // plant may hint that it is one. `run` with no plant yet makes the directory and names it.
 //
-// `run` starts each session in the checkout as `claude -p --agent <variant>`, with your
+// For Markdown, `run` starts each session in the checkout as `claude -p --agent <variant>`, with your
 // user settings and the project's and every hook off. The clone's origin is removed
 // first, so a session that edits has nowhere to push. The session is handed this task,
 // or the text of --task FILE with any of the four fields:
 //
 //   Repository: {root}. Files: {files}. Outcome: {outcome} Out of scope: {out_of_scope}. Tools: no dependency is installed in this checkout, so analyzers, type checks and test runners cannot run here.
 //
-// {files} is each file of the change, a new one marked "(new)". A session is allowed
+// {files} is each file of the change, a new one marked "(new)". Claude is allowed
 // Read, Grep, Glob, Edit, LSP, Agent and Bash beside what your settings allow, and each
 // --allow adds one. --with-agent adds an agent a variant may send, and --only picks
 // plants by id.
 //
-// `score` has a judge, Sonnet, say which entry of a report names the plant, once per run;
-// its answer is kept beside the run as `.judge.json`. An entry is a numbered item under a
+// Choose one judge for every variant with --judge claude:MODEL or --judge codex:MODEL.
+// This sends uncached findings and the planted fault description to that judge
+// and can cost money. A model alias like sonnet can change. Pin a model version
+// to reproduce a comparison.
+//
+//   jig eval review score --repo . --judge claude:sonnet
+//
+// Both judges read the question on stdin in an empty directory with hooks disabled.
+// Without --judge, score works offline. Every verdict must be current and from the
+// same judge. Each .judge.json beside a run binds the answer to the judge, report,
+// fault and exact question. Old match-only files need one explicit rescore.
+//
+// The judge identifies the entry that names the plant. An entry is a numbered item under a
 // `## Fixed` heading, for what the agent fixed itself, or under `## Findings`; `near` can
 // place one that opens with a pointer in backticks and a word in parentheses, as in
 // "1. `src/a.ts:12` (inputs) …". A report with no entry is handed to the judge whole, so
@@ -128,9 +139,11 @@
 // `where`, and `reviewer/` with `plants/`, `runs/<variant>/` and `wt/` for `review`.
 // Nothing about a target repository is ever written into this one.
 
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -138,7 +151,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import {
   type ArgSpec,
@@ -179,7 +192,7 @@ export const spec: ArgSpec = {
     "only",
     "task",
   ],
-  multi: ["name", "with-agent", "allow", "calls"],
+  multi: ["name", "with-agent", "allow", "calls", "judge"],
 };
 
 /** A pointer within this many lines of a changed hunk counts as on it. */
@@ -1336,7 +1349,7 @@ export async function reviewerCmdRun(a: ReviewerRunOpts, env: NodeJS.ProcessEnv)
   });
   for (const j of jobs) mkdirSync(join(d, "wt", j.name), { recursive: true });
   await pool(jobs, a.jobs, (j) => reviewerRunOne(d, c, j.name, j.agent, j.plant, env, asked));
-  say(`ran ${jobs.length} sessions; next: jig eval review score --repo ${a.repo}`);
+  say(`ran ${jobs.length} sessions; next: choose a judge, e.g. ${judgeExample(a.repo)}`);
 }
 
 /** A reviewer run: its final report, its own tool calls (not its subagents'), its result, its peak context. */
@@ -1396,52 +1409,113 @@ export function near(e: Entry, plant: Plant): boolean {
   return spots.some((s) => e.file.endsWith(s.file) && Math.abs(e.line - s.line) <= REVIEW_TOL);
 }
 
-/**
- * Which entry names the plant, 0 for none: the cached answer, else Sonnet's, then cached.
- * With no entry and a report in `whole`, Sonnet reads that instead and answers 1 or 0.
- */
-export async function judge(
-  path: string,
-  plant: Plant,
-  es: Entry[],
-  env: NodeJS.ProcessEnv,
-  whole = "",
-  codex = false,
-): Promise<number> {
-  const cache = `${path.slice(0, -6)}.judge.json`;
-  if (existsSync(cache))
-    return (JSON.parse(readFileSync(cache, "utf8")) as { match: number }).match;
-  let match = 0;
-  if (es.length > 0 || whole !== "") {
-    const listing = es.map((e, i) => `Entry ${i + 1}:\n${e.text}`).join("\n\n");
-    const question =
-      es.length > 0 ? judgePrompt(plant.fault.desc, listing) : wholePrompt(plant.fault.desc, whole);
-    const r = codex
-      ? await runAsync("codex", execArgs("judge"), { env, input: question, timeoutMs: 300_000 })
-      : await runAsync(
-          "claude",
-          [
-            "-p",
-            question,
-            "--model",
-            "sonnet",
-            "--tools",
-            "",
-            "--output-format",
-            "json",
-            "--strict-mcp-config",
-            "--no-session-persistence",
-          ],
-          { env, timeoutMs: 300_000 },
-        );
-    if (r.status !== 0) throw new Error(`the judge on ${path}: ${r.stderr}`);
-    const said = codex ? r.stdout : ((JSON.parse(r.stdout) as { result?: string }).result ?? "");
-    const m = /"match"\s*:\s*(\d+)/.exec(said);
-    if (codex && !m) throw new Error(`Codex returned no judgment for ${path}`);
-    match = m ? Number(m[1]) : 0;
+const JUDGE = /^(claude|codex):([a-zA-Z0-9][a-zA-Z0-9_.+:/@-]*)$/;
+const judgeExample = (repo: string, judge = "claude:sonnet"): string =>
+  `jig eval review score --repo '${repo.replaceAll("'", "'\\''")}' --judge ${judge}`;
+
+type Verdict = { judge: string; key: string; match: number };
+
+function cachedVerdict(path: string): Verdict | undefined {
+  if (!existsSync(path)) return;
+  const raw = readFileSync(path, "utf8");
+  try {
+    const v = JSON.parse(raw) as Partial<Verdict> | null;
+    if (
+      typeof v?.judge === "string" &&
+      JUDGE.test(v.judge) &&
+      typeof v.key === "string" &&
+      typeof v.match === "number"
+    )
+      return { judge: v.judge, key: v.key, match: v.match };
+  } catch {
+    // An interrupted write cannot establish which evidence the verdict graded.
   }
-  writeFileSync(cache, `{"match": ${match}}`);
+}
+
+const validMatch = (m: unknown, limit: number): m is number =>
+  typeof m === "number" && Number.isInteger(m) && m >= 0 && m <= limit;
+
+async function askJudge(
+  name: string,
+  question: string,
+  limit: number,
+  path: string,
+  env: NodeJS.ProcessEnv,
+): Promise<number> {
+  const [, cli, model] = JUDGE.exec(name)!;
+  const codex = cli === "codex";
+  const args = codex
+    ? execArgs("judge", model)
+    : [
+        "-p",
+        "--model",
+        model,
+        "--tools",
+        "",
+        "--output-format",
+        "json",
+        "--settings",
+        '{"disableAllHooks": true}',
+        "--strict-mcp-config",
+        "--no-session-persistence",
+      ];
+  // The launching project's instructions must not change the rubric. Keep
+  // evidence out of process listings and clear of per-argument size limits.
+  const cwd = mkdtempSync(join(tmpdir(), "jig-judge-"));
+  const r = await runAsync(cli, args, { cwd, env, input: question, timeoutMs: 300_000 }).finally(
+    () => rmSync(cwd, { recursive: true, force: true }),
+  );
+  if (r.status !== 0) throw new Error(`judge ${name} failed on ${path}: ${r.stderr}`);
+  let match: unknown;
+  try {
+    const answer = codex ? r.stdout : (JSON.parse(r.stdout) as { result: string }).result;
+    match = (JSON.parse(answer) as { match: unknown }).match;
+  } catch {
+    // A malformed response must never become a cached zero.
+  }
+  if (!validMatch(match, limit))
+    throw new Error(
+      `judge ${name} on ${path}: expected {"match": n} with an integer from 0 to ${limit}`,
+    );
   return match;
+}
+
+/** One comparison has one judge. Without an explicit selection the first
+ * valid cache sets the judge, but never authorizes a model call. */
+export function reviewJudge(repo: string, env: NodeJS.ProcessEnv, requested?: string) {
+  if (requested !== undefined && !JUDGE.test(requested))
+    throw new UsageError(
+      "--judge takes claude:MODEL or codex:MODEL, for example --judge claude:sonnet",
+    );
+  let selected: string | undefined;
+  const grade = async (
+    path: string,
+    plant: Plant,
+    report: string,
+    es: Entry[],
+  ): Promise<number> => {
+    const cache = `${path.slice(0, -6)}.judge.json`;
+    const saved = cachedVerdict(cache);
+    selected ??= requested ?? saved?.judge;
+    const listing = es.map((e, i) => `Entry ${i + 1}:\n${e.text}`).join("\n\n");
+    const question = es.length
+      ? judgePrompt(plant.fault.desc, listing)
+      : wholePrompt(plant.fault.desc, report);
+    const limit = es.length || 1;
+    const key = createHash("sha256")
+      .update(toJson({ judge: selected, fault: plant.fault, report, question }, { sortKeys: true }))
+      .digest("hex");
+    if (saved && saved.judge === selected && saved.key === key && validMatch(saved.match, limit))
+      return saved.match;
+    if (!requested)
+      throw new Error(
+        `${cache}: missing, stale or inconsistent verdict. Choose one judge for all variants, e.g. ${judgeExample(repo, selected)}`,
+      );
+    const match = await askJudge(requested, question, limit, path, env);
+    writeFileSync(cache, JSON.stringify({ judge: requested, key, match }));
+    return match;
+  };
+  return { grade, selected: () => selected };
 }
 
 export type PlantScore = {
@@ -1469,6 +1543,7 @@ export async function scoreOne(
   name: string,
   plant: Plant,
   env: NodeJS.ProcessEnv,
+  judge: ReturnType<typeof reviewJudge>,
   calls: Named = [],
 ): Promise<PlantScore | null> {
   const path = join(d, "runs", name, `${plant.id}.jsonl`);
@@ -1479,7 +1554,7 @@ export async function scoreOne(
   // no entry is one this job cannot split, and the judge reads it whole.
   const lists = strip(section(text, "Fixed") + section(text, "Findings")) !== "";
   const whole = es.length === 0 && strip(text) !== "" && (lists || !IN_SHAPE.test(text));
-  const m = await judge(path, plant, es, env, whole ? text : "", res.harness === "codex");
+  const m = es.length || whole ? await judge.grade(path, plant, text, es) : 0;
   const hit = m > 0 && m <= es.length ? es[m - 1]! : null;
   const wt = join(d, "wt", name, plant.id);
   const touched =
@@ -1509,10 +1584,12 @@ export async function scoreOne(
 }
 
 export async function reviewerCmdScore(
-  a: ScoreOpts,
+  a: ScoreOpts & { judge?: string },
   env: NodeJS.ProcessEnv,
   note: Note = warn,
 ): Promise<string[]> {
+  const judge = reviewJudge(a.repo, env, a.judge);
+  const warnings: string[] = [];
   const { d } = home(a.repo, env);
   const out: string[] = [];
   const ps = plants(d);
@@ -1532,7 +1609,7 @@ export async function reviewerCmdScore(
     const row = new Map<string, PlantScore>();
     rows.set(v, row);
     for (const p of ps) {
-      const s = await scoreOne(d, v, p, env, calls);
+      const s = await scoreOne(d, v, p, env, judge, calls);
       if (s === null) continue;
       if (!s.ok) notes.push(`${v} ${p.id}: no report`);
       row.set(p.id, s);
@@ -1540,13 +1617,13 @@ export async function reviewerCmdScore(
     const r = [...row.values()];
     const whole = r.filter((x) => x.whole).length;
     if (whole > 0)
-      note(
+      warnings.push(
         `${v}: ${whole} of ${r.length} reports list no numbered entry under \`## Fixed\` or \`## Findings\`, so the judge read each whole: found counts there, and fixed, near and other read 0`,
       );
     noteDenied(
       v,
       r.flatMap((x) => x.denied),
-      note,
+      (msg) => warnings.push(msg),
     );
     if (r.length === 0) continue;
     const m = (k: "found" | "fixed" | "near" | "other" | "peak" | "turns" | "cost"): number =>
@@ -1574,6 +1651,9 @@ export async function reviewerCmdScore(
   if (a.baseline && rows.has(a.baseline))
     out.push(...paired(rows, a.baseline, ["found", "other", "cost"]));
   if (notes.length > 0) out.push("\nnot a success:", ...notes.map((n) => `  ${n}`));
+  const selected = judge.selected();
+  if (selected) say(`judge: ${selected}`);
+  for (const message of warnings) note(message);
   return out;
 }
 
@@ -1620,7 +1700,8 @@ const USAGE: Record<string, Record<string, string>> = {
   },
   review: {
     run: "jig eval review run --repo DIR <agent.md|agent.toml>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]",
-    score: "jig eval review score --repo DIR [--baseline V] [--calls NAME=REGEX]…",
+    score:
+      "jig eval review score --repo DIR [--judge CLI:MODEL] [--baseline V] [--calls NAME=REGEX]…",
     clean: "jig eval review clean --repo DIR",
   },
 };
@@ -1630,7 +1711,7 @@ const ALLOW: Record<string, string[]> = {
   "where run": ["repo", "name", "task", "allow", "premise", "drift", "fresh", "jobs"],
   "review run": ["repo", "name", "task", "allow", "with-agent", "only", "fresh", "jobs"],
   "where score": ["repo", "baseline"],
-  "review score": ["repo", "baseline", "calls"],
+  "review score": ["repo", "baseline", "calls", "judge"],
   "where clean": ["repo"],
   "review clean": ["repo"],
 };
@@ -1722,7 +1803,10 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
       break;
     case "review score": {
       const calls = named(list(opts, "calls"), "calls");
-      for (const line of await reviewerCmdScore({ repo, baseline, calls }, env)) console.log(line);
+      const judges = list(opts, "judge");
+      if (judges.length > 1) throw new UsageError("choose a single --judge for all variants");
+      const lines = await reviewerCmdScore({ repo, baseline, calls, judge: judges[0] }, env);
+      for (const line of lines) console.log(line);
       break;
     }
     case "review clean":

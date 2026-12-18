@@ -26,8 +26,9 @@ export function codexRole(text: string, path: string) {
 }
 
 export function execArgs(
-  job: "where" | "review" | "judge",
-  agent?: { prompt: string; model?: string; effort?: string },
+  ...[job, agent]:
+    | ["where" | "review", { prompt: string; model?: string; effort?: string }]
+    | ["judge", string]
 ) {
   const args = [
     "exec",
@@ -40,11 +41,11 @@ export function execArgs(
     "-c",
     "agents.enabled=false",
   ];
-  if (agent) {
+  if (job !== "judge") {
     args.push("--json", "-c", `developer_instructions=${JSON.stringify(agent.prompt)}`);
     if (agent.model) args.push("--model", agent.model);
     if (agent.effort) args.push("-c", `model_reasoning_effort=${JSON.stringify(agent.effort)}`);
-  } else args.push("--skip-git-repo-check", "-c", "features.shell_tool=false");
+  } else args.push("--model", agent, "--skip-git-repo-check", "-c", "features.shell_tool=false");
   return [...args, "-"];
 }
 

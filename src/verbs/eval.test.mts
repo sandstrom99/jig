@@ -3,7 +3,7 @@
 // replaced returned and printed on these same fixtures: those were run once with python3
 // and their output pasted below, so an agent whose reports have the shape theirs read is
 // scored as it always was. The tests after them hold what the scripts could not do: an
-// agent file, a report and a repository of another shape. Every `claude` and `gh` is a
+// agent file, a report and a repository of another shape. Every `claude`, `codex` and `gh` is a
 // fake on PATH that records its calls, so no test spends a token or reaches the network.
 
 import assert from "node:assert/strict";
@@ -37,12 +37,12 @@ import {
   fbeta,
   fill,
   goldFor,
-  judge,
   leftOut,
   load,
   near,
   opening,
   pointers,
+  reviewJudge,
   reviewerCmdScore,
   reviewerLoad,
   run,
@@ -363,7 +363,7 @@ function buildExplorerState(state: string): void {
   mkdirSync(join(state, "runs", "empty"), { recursive: true });
 }
 
-/** The reviewer's state for `score`: two plants, three variants, every run's judge answer cached. */
+/** The reviewer's state for `score`: two plants, three variants. */
 function buildReviewerState(state: string): void {
   const d = join(state, "reviewer");
   const put = (path: string, text: string): void => {
@@ -394,9 +394,8 @@ function buildReviewerState(state: string): void {
     }),
   );
   put("plants/b2-know.patch", "");
-  const run = (v: string, id: string, events: string, match: number, secs?: string): void => {
+  const run = (v: string, id: string, events: string, secs?: string): void => {
     put(`runs/${v}/${id}.jsonl`, events);
-    put(`runs/${v}/${id}.judge.json`, `{"match": ${match}}`);
     if (secs !== undefined) put(`runs/${v}/${id}.time`, secs);
   };
   run(
@@ -415,7 +414,6 @@ function buildReviewerState(state: string): void {
         { total_cost_usd: 1.5, num_turns: 30 },
       ),
     ),
-    1,
     "180.0",
   );
   run(
@@ -431,21 +429,18 @@ function buildReviewerState(state: string): void {
         num_turns: 21,
       }),
     ),
-    2,
     "240.5",
   );
   run(
     "cand",
     "a1-callers",
     stream(resultOf("## Checked\nnothing found", { total_cost_usd: 0.4, num_turns: 9 })),
-    0,
     "61.0",
   );
   run(
     "broken",
     "a1-callers",
     stream({ type: "result", subtype: "error_during_execution", num_turns: 2 }),
-    0,
   );
 }
 
@@ -659,13 +654,13 @@ function world(): { root: string; repo: string; state: string; env: NodeJS.Proce
   return { root, repo, state: join(root, "xdg", "jig", "eval", "repo"), env };
 }
 
-/** Every call the fake claude recorded, in order. */
-const calls = (env: NodeJS.ProcessEnv): { cwd: string; argv: string[] }[] =>
+/** Every call the fake CLIs recorded, in order. */
+const calls = (env: NodeJS.ProcessEnv): { cwd: string; argv: string[]; task?: string }[] =>
   existsSync(env.FAKE_LOG!)
     ? readFileSync(env.FAKE_LOG!, "utf8")
         .split("\n")
         .filter(Boolean)
-        .map((l) => JSON.parse(l) as { cwd: string; argv: string[] })
+        .map((l) => JSON.parse(l) as { cwd: string; argv: string[]; task?: string })
     : [];
 
 describe("score prints what the scripts printed", () => {
@@ -681,10 +676,12 @@ describe("score prints what the scripts printed", () => {
   test("review, line for line, every judge answer read from its cache", async () => {
     const { repo, state, env } = world();
     buildReviewerState(state);
+    await reviewerCmdScore({ repo, judge: "claude:sonnet" }, env);
+    assert.equal(calls(env).length, 2);
     const said: string[] = [];
     const out = await reviewerCmdScore({ repo, calls: KB }, env, (m) => said.push(m));
     assert.deepEqual(out.join("\n").split("\n"), PY_REVIEWER_SCORE);
-    assert.deepEqual(calls(env), [], "claude was not called");
+    assert.equal(calls(env).length, 2, "reading cached results is free");
     assert.deepEqual(said, []);
   });
 
@@ -693,7 +690,9 @@ describe("score prints what the scripts printed", () => {
     buildExplorerState(state);
     buildReviewerState(state);
     const e = cmdScore({ repo, baseline: "before" }, env).join("\n").split("\n");
-    const r = (await reviewerCmdScore({ repo, baseline: "base", calls: KB }, env))
+    const r = (
+      await reviewerCmdScore({ repo, baseline: "base", calls: KB, judge: "claude:sonnet" }, env)
+    )
       .join("\n")
       .split("\n");
     // The tables are the scripts' to the byte, and so are the means. The intervals are
@@ -743,9 +742,10 @@ function fakeBin(root: string): string {
   script(
     "claude",
     `const argv = process.argv.slice(2);
-fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cwd: process.cwd(), argv }) + "\\n");
+const task = argv.includes("json") ? fs.readFileSync(0, "utf8") : undefined;
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cwd: process.cwd(), argv, task }) + "\\n");
 if (process.env.FAKE_KILL) process.kill(process.pid, "SIGTERM");
-if (argv.includes("json")) process.stdout.write(JSON.stringify({ type: "result", result: 'Entry 2: {"match": 2}' }));
+if (argv.includes("json")) process.stdout.write(JSON.stringify({ type: "result", result: process.env.FAKE_ANSWER ?? JSON.stringify({match:task.includes("far off")?2:1}) }));
 else {
   process.stdout.write('{"type":"system","subtype":"init"}\\n{"type":"result","subtype":"success","result":"## Pointers\\\\n- a.txt:2","total_cost_usd":0.01}\\n');
   process.stderr.write("warned\\n");
@@ -758,7 +758,7 @@ else {
 const argv=process.argv.slice(2);
 const task=fs.readFileSync(0,"utf8");
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({cwd:process.cwd(),argv,task})+"\\n");
-if (!argv.includes("--json")) console.log('{"match":1}');
+if (!argv.includes("--json")) console.log(process.env.FAKE_ANSWER ?? '{"match":1}');
 else {
   const text=argv.includes("read-only")?"## Pointers\\na.txt:2":"## Findings\\n1. \`a.txt:2\` (callers) typo";
   console.log(JSON.stringify({type:"thread.started"}));
@@ -943,7 +943,9 @@ test("review run plants the fault on the change, uncommitted, and hands the job'
     /no plants in .*\/reviewer\/plants; jig eval --help says how to make one/,
   );
   const r = await jig(["review", "run", "--repo", repo, agent, "--name", "r1"], env);
-  assert.deepEqual(r.err, [`· ran 1 sessions; next: jig eval review score --repo ${repo}`]);
+  assert.deepEqual(r.err, [
+    `· ran 1 sessions; next: choose a judge, e.g. jig eval review score --repo '${repo}' --judge claude:sonnet`,
+  ]);
   const wt = join(state, "reviewer", "wt", "r1", "p1");
   assert.match(readFileSync(join(wt, "a.txt"), "utf8"), /^a 1\na too\na 3\n/);
   assert.equal(git(join(state, "clone"), "remote"), "", "the clone has no origin to push to");
@@ -989,39 +991,120 @@ test("review run plants the fault on the change, uncommitted, and hands the job'
   assert.equal(existsSync(join(state, "reviewer", "runs", "r1", "p1.jsonl")), true);
 });
 
-test("judge reads its cache without calling claude, and caches what claude answers", async () => {
-  const { root, env } = world();
+test("verdicts bind the judge and model to the complete report, planted fault and exact question", async () => {
+  const { root, repo, env } = world();
   const path = join(root, "p1.jsonl");
   const plant = { ...PLANT, fault: { ...PLANT.fault, desc: "the caller breaks" } } as Plant;
   const es = entries(REVIEW);
-  writeFileSync(join(root, "p1.judge.json"), '{"match": 3}');
-  assert.equal(await judge(path, plant, es, env), 3);
+  const cache = join(root, "p1.judge.json");
+  const offline = reviewJudge(repo, env).grade;
+  const grade = reviewJudge(repo, env, "claude:sonnet").grade;
+  writeFileSync(cache, '{"match": 3}');
+  await assert.rejects(
+    offline(path, plant, REVIEW, es),
+    /jig eval review score --repo .* --judge claude:sonnet/,
+  );
   assert.deepEqual(calls(env), []);
-  rmSync(join(root, "p1.judge.json"));
-  assert.equal(await judge(path, plant, es, env), 2);
-  assert.equal(readFileSync(join(root, "p1.judge.json"), "utf8"), '{"match": 2}');
+  assert.equal(await grade(path, plant, REVIEW, es), 1);
+  const saved = JSON.parse(readFileSync(cache, "utf8"));
+  assert.equal(saved.judge, "claude:sonnet");
+  assert.match(saved.key, /^[a-f0-9]{64}$/);
+  assert.equal(saved.match, 1);
   const [call] = calls(env);
   assert.match(
-    call!.argv[1]!,
+    call!.task!,
     /^A code reviewer reported the entries below\. One fault was planted in the change it reviewed:\n\nthe caller breaks\n\n/,
   );
   assert.match(
-    call!.argv[1]!,
+    call!.task!,
     /\n\nEntry 1:\n1\. `backend\/a\.ts:22`.*\n\nEntry 4:\n12\. `far\/x\.ts:100` \(reuse\) a twin$/s,
   );
-  assert.deepEqual(call!.argv.slice(2), [
+  assert.deepEqual(call!.argv, [
+    "-p",
     "--model",
     "sonnet",
     "--tools",
     "",
     "--output-format",
     "json",
+    "--settings",
+    '{"disableAllHooks": true}',
     "--strict-mcp-config",
     "--no-session-persistence",
   ]);
-  rmSync(join(root, "p1.judge.json"));
-  assert.equal(await judge(path, plant, [], env), 0);
-  assert.equal(calls(env).length, 1, "no entries, no call");
+  assert.equal(await offline(path, plant, REVIEW, es), 1);
+  assert.equal(await grade(path, plant, REVIEW, es), 1);
+  await assert.rejects(offline(path, plant, REVIEW + "\n## Checked", es), /stale/);
+  await assert.rejects(
+    offline(path, { ...plant, fault: { ...plant.fault, line: 999 } }, REVIEW, es),
+    /stale/,
+  );
+  await assert.rejects(
+    offline(path, { ...plant, fault: { ...plant.fault, desc: "another fault" } }, REVIEW, es),
+    /stale/,
+  );
+  await assert.rejects(offline(path, plant, REVIEW, es.slice(1)), /stale/);
+  for (const bad of [
+    "{",
+    JSON.stringify({ ...saved, key: "bad" }),
+    JSON.stringify({ ...saved, match: es.length + 1 }),
+  ]) {
+    writeFileSync(cache, bad);
+    await assert.rejects(offline(path, plant, REVIEW, es), /stale/);
+  }
+  assert.equal(calls(env).length, 1);
+  writeFileSync(cache, JSON.stringify(saved));
+  await reviewJudge(repo, env, "claude:other").grade(path, plant, REVIEW, es);
+  assert.equal(calls(env).length, 2);
+  assert.equal(calls(env)[1]!.argv[2], "other");
+  assert.notEqual(JSON.parse(readFileSync(cache, "utf8")).key, saved.key);
+});
+
+test("the Claude judge reads a long report on stdin outside the calling project", async () => {
+  const { root, repo, env } = world();
+  const report = "a".repeat(256 * 1024) + " unique evidence";
+  const path = join(root, "p1.jsonl");
+  const grade = reviewJudge(repo, env, "claude:sonnet").grade;
+  assert.equal(await grade(path, PLANT, report, []), 1);
+  const [call] = calls(env);
+  assert.ok(call!.task!.endsWith(report));
+  assert.ok(!call!.argv.join(" ").includes("unique evidence"));
+  assert.match(call!.cwd, /jig-judge-[^/]+$/);
+  assert.equal(existsSync(call!.cwd), false);
+});
+
+test("a malformed or out-of-range answer is never cached, and zero is a verdict", async () => {
+  const { root, repo, env } = world();
+  const grade = reviewJudge(repo, env, "codex:test").grade;
+  const path = join(root, "p1.jsonl");
+  const report = "The second hunk drops the guard.";
+  const invalid = [
+    '{"match":2}',
+    '{"match":-1}',
+    '{"match":0.5}',
+    '{"match":"1"}',
+    'maybe {"match":1}',
+    "null",
+  ];
+  for (const answer of invalid) {
+    env.FAKE_ANSWER = answer;
+    await assert.rejects(grade(path, PLANT, report, []), /integer from 0 to 1/);
+    assert.equal(existsSync(join(root, "p1.judge.json")), false);
+  }
+  env.FAKE_ANSWER = '{"match":0}';
+  assert.equal(await grade(path, PLANT, report, []), 0);
+  assert.equal(await reviewJudge(repo, env).grade(path, PLANT, report, []), 0);
+  assert.equal(calls(env).length, invalid.length + 1);
+  env.FAKE_ANSWER = "I cannot tell.";
+  await assert.rejects(
+    reviewJudge(repo, env, "claude:sonnet").grade(path, PLANT, report, []),
+    /integer from 0 to 1/,
+  );
+  assert.equal(
+    await reviewJudge(repo, env).grade(path, PLANT, report, []),
+    0,
+    "the previous valid verdict survives a failed switch",
+  );
 });
 
 test("a job, an action, a --repo or a flag that does not fit is a usage error", async () => {
@@ -1040,6 +1123,20 @@ test("a job, an action, a --repo or a flag that does not fit is a usage error", 
     /unknown action "cases"; review takes run, score, clean/,
   );
   await usage(["where", "score", "--repo", repo, "--calls", "a=b"], /--calls does not apply here/);
+  await usage(
+    ["where", "score", "--repo", repo, "--judge", "claude:sonnet"],
+    /--judge does not apply here/,
+  );
+  await usage(
+    ["review", "run", "--repo", repo, "agent.md", "--judge", "claude:sonnet"],
+    /--judge does not apply here/,
+  );
+  for (const bad of ["codex", "claude:", "other:model", "codex:--flag", "claude:bad name"])
+    await usage(["review", "score", "--repo", repo, "--judge", bad], /--judge takes/);
+  await usage(
+    ["review", "score", "--repo", repo, "--judge", "claude:one", "--judge", "codex:two"],
+    /single --judge/,
+  );
   await usage(["review", "score", "--repo", repo, "--calls", "a"], /--calls wants NAME=REGEX/);
   await usage(["where", "score"], /--repo is required/);
   await usage(["where", "score", "--repo", repo, "--count", "3"], /--count does not apply here/);
@@ -1339,6 +1436,62 @@ test("review run hands --task and allows --allow", async () => {
   );
 });
 
+test("mixed candidates use a single explicit model and never combine inconsistent caches", async () => {
+  const { repo, state, env } = world();
+  const report = "The second hunk drops the guard.";
+  buildPlantState(state, { first: report, second: report });
+  const runs = join(state, "reviewer", "runs");
+  writeFileSync(
+    join(runs, "second", "p1.jsonl"),
+    stream(
+      { type: "thread.started" },
+      { type: "item.completed", item: { type: "agent_message", text: report } },
+      { type: "turn.completed" },
+    ),
+  );
+  const cmd = ["review", "score", "--repo", repo];
+  await assert.rejects(
+    jig(cmd, env),
+    /missing.*jig eval review score --repo .* --judge claude:sonnet/,
+  );
+  assert.deepEqual(calls(env), []);
+  const result = await jig([...cmd, "--judge", "codex:unit-test"], env);
+  assert.equal(result.err[0], "· judge: codex:unit-test");
+  const asked = calls(env);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[0]!.argv, asked[1]!.argv);
+  assert.equal(asked[0]!.task, asked[1]!.task);
+  for (const call of asked) {
+    assert.match(call.cwd, /jig-judge-[^/]+$/);
+    assert.equal(existsSync(call.cwd), false);
+  }
+  assert.match(asked[0]!.task!, /The second hunk drops the guard/);
+  for (const flag of ["read-only", "features.shell_tool=false", "--model", "unit-test"])
+    assert.ok(asked[0]!.argv.includes(flag));
+  assert.deepEqual(await jig(cmd, env), result);
+  assert.equal(calls(env).length, 2);
+  const second = join(runs, "second", "p1.judge.json");
+  const previous = readFileSync(second, "utf8");
+  const changed = await jig([...cmd, "--judge", "claude:sonnet"], env);
+  assert.deepEqual(changed.out, result.out);
+  assert.equal(changed.err[0], "· judge: claude:sonnet");
+  const retried = calls(env).slice(2);
+  assert.equal(retried.length, 2);
+  assert.deepEqual(retried[0]!.argv, retried[1]!.argv);
+  for (const call of retried) assert.equal(call.task, asked[0]!.task);
+  assert.deepEqual(retried[0]!.argv.slice(0, 3), ["-p", "--model", "sonnet"]);
+  writeFileSync(second, previous);
+  const warnings: string[] = [];
+  await assert.rejects(
+    reviewerCmdScore({ repo }, env, (msg) => warnings.push(msg)),
+    /inconsistent.*--judge/,
+  );
+  assert.deepEqual(warnings, []);
+  assert.equal(calls(env).length, 4);
+  await jig([...cmd, "--judge", "claude:sonnet"], env);
+  assert.equal(calls(env).length, 5, "only the mismatched verdict is regraded");
+});
+
 test("review score hands the judge whole a report that lists no entry, and says so", async () => {
   const { repo, state, env } = world();
   buildPlantState(state, {
@@ -1347,7 +1500,7 @@ test("review score hands the judge whole a report that lists no entry, and says 
     loose: "The second hunk drops the guard, so an empty list crashes.",
   });
   const said: string[] = [];
-  const out = await reviewerCmdScore({ repo }, env, (m) => said.push(m));
+  const out = await reviewerCmdScore({ repo, judge: "claude:sonnet" }, env, (m) => said.push(m));
   assert.equal(out[0], PY_REVIEWER_SCORE[0]!.replace("   kb", ""), "no column nobody asked for");
   assert.match(out[1]!, /^bullets +1 +1\.00 +0\.00 +0\.00 +0\.0 +1\.0 +0 +5 +1\.0 +0\.20$/);
   assert.match(out[2]!, /^clean +1 +0\.00 +0\.00 +0\.00 +0\.0 +1\.0 +0 +5 +1\.0 +0\.20$/);
@@ -1363,15 +1516,13 @@ test("review score hands the judge whole a report that lists no entry, and says 
   const asked = calls(env);
   assert.equal(asked.length, 2, "the report that lists nothing under its headings found nothing");
   assert.match(
-    asked[1]!.argv[1]!,
+    asked[1]!.task!,
     /^A code reviewer wrote the report below\. One fault was planted in the change it reviewed:\n\nan empty list crashes\n\nDoes the report identify .*\n\nThe second hunk drops the guard, so an empty list crashes\.$/s,
   );
-  const cache = (v: string): string =>
-    readFileSync(join(state, "reviewer", "runs", v, "p1.judge.json"), "utf8");
-  assert.deepEqual(
-    [cache("bullets"), cache("clean"), cache("loose")],
-    ['{"match": 2}', '{"match": 0}', '{"match": 2}'],
-  );
+  const cache = (v: string): string => join(state, "reviewer", "runs", v, "p1.judge.json");
+  assert.equal(existsSync(cache("clean")), false);
+  for (const v of ["bullets", "loose"])
+    assert.equal(JSON.parse(readFileSync(cache(v), "utf8")).match, 1);
 });
 
 test("review score adds a column per --calls, counted over every call the agent made", async () => {
@@ -1526,7 +1677,10 @@ test("Codex roles use exec for both jobs and the review judge, preserving the ra
     "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n a 1\n-a two\n+a too\n a 3\n",
   );
   await jig(["review", "run", "--repo", repo, role], env);
-  const { out } = await jig(["review", "score", "--repo", repo], env);
+  const { out } = await jig(
+    ["review", "score", "--repo", repo, "--judge", "codex:fake-model"],
+    env,
+  );
   assert.match(out.join("\n"), /role\s+1\s+1\.00/);
   assert.ok(calls(env)[1]!.argv.includes("workspace-write"));
   assert.ok(calls(env)[2]!.argv.includes("features.shell_tool=false"));
