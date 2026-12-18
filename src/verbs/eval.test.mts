@@ -752,6 +752,22 @@ else {
 }
 `,
   );
+  script(
+    "codex",
+    `
+const argv=process.argv.slice(2);
+const task=fs.readFileSync(0,"utf8");
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({cwd:process.cwd(),argv,task})+"\\n");
+if (!argv.includes("--json")) console.log('{"match":1}');
+else {
+  const text=argv.includes("read-only")?"## Pointers\\na.txt:2":"## Findings\\n1. \`a.txt:2\` (callers) typo";
+  console.log(JSON.stringify({type:"thread.started"}));
+  console.log(JSON.stringify({type:"item.completed",item:{type:"command_execution",command:"cat a.txt"}}));
+  console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text}}));
+  console.log(JSON.stringify({type:"turn.completed"}));
+}
+`,
+  );
   script("gh", `process.stdout.write(process.env.FAKE_PRS || "[]");\n`);
   return bin;
 }
@@ -1460,4 +1476,60 @@ test("a step taken before what it reads exists names what is missing and what ma
   );
   assert.equal(calls(env).length, 0, "and no session was started");
   assert.deepEqual((await jig(["where", "score", "--repo", repo], env)).out.slice(1), []);
+});
+
+test("Codex roles use exec for both jobs and the review judge, preserving the raw stream", async () => {
+  const { root, repo, state, env } = world();
+  env.FAKE_PRS = JSON.stringify([
+    {
+      number: 5,
+      title: "fix(b): correct the typo",
+      body: "Fix it.",
+      mergeCommit: { oid: head(repo) },
+    },
+  ]);
+  const role = join(root, "role.toml");
+  writeFileSync(
+    role,
+    'name = "scout"\ndescription = "Search"\ndeveloper_instructions = "A prompt\\nwith two lines"\nmodel_reasoning_effort = "high"\n',
+  );
+  await jig(["where", "cases", "--repo", repo], env);
+  const runWhere = ["where", "run", "--repo", repo, role];
+  await assert.rejects(run([...runWhere, "--allow", "Edit"], env), /Markdown/);
+  await assert.rejects(run([...runWhere, "role.md", "--fresh"], env), /distinct --name/);
+  await assert.rejects(run([...runWhere, "--name", "..", "--fresh"], env), /directory name/);
+  await jig(runWhere, env);
+  await jig(runWhere, env);
+  const first = calls(env);
+  assert.equal(first.length, 1);
+  assert.ok(first[0]!.argv.includes("read-only"));
+  assert.ok(first[0]!.argv.includes('model_reasoning_effort="high"'));
+  const file = join(state, "runs", "role", "where-5.jsonl");
+  assert.match(readFileSync(file, "utf8"), /turn.completed/);
+  assert.equal(load(file).text, "## Pointers\na.txt:2");
+  assert.equal(load(file).tools[0]?.name, "Bash");
+  const plants = join(state, "reviewer", "plants");
+  mkdirSync(plants, { recursive: true });
+  writeFileSync(
+    join(plants, "p1.json"),
+    JSON.stringify({
+      id: "p1",
+      pr: 5,
+      merge: head(repo),
+      kind: "callers",
+      outcome: "Fix it.",
+      fault: { file: "a.txt", line: 2, desc: "a typo" },
+    }),
+  );
+  writeFileSync(
+    join(plants, "p1.patch"),
+    "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n a 1\n-a two\n+a too\n a 3\n",
+  );
+  await jig(["review", "run", "--repo", repo, role], env);
+  const { out } = await jig(["review", "score", "--repo", repo], env);
+  assert.match(out.join("\n"), /role\s+1\s+1\.00/);
+  assert.ok(calls(env)[1]!.argv.includes("workspace-write"));
+  assert.ok(calls(env)[2]!.argv.includes("features.shell_tool=false"));
+  writeFileSync(role, 'sandbox_mode = "read-only"');
+  assert.throws(() => agentOf(role, "role"), /Codex role field/);
 });

@@ -70,7 +70,8 @@ loaded, and ask for the one they do not name.
 | neither: it has to work the same on every repository | the person's own toolbox: a repository of theirs for the tools they use everywhere, its command on PATH | a skill every session loads, then a command with its test |
 
 A person with no toolbox does not need one until §3 says code is due. A skill at the
-harness's user level, `~/.claude/skills/<name>/` under Claude Code, already reaches
+harness's user level, `~/.claude/skills/<name>/` for Claude Code or
+`~/.agents/skills/<name>/` for Codex, already reaches
 every repository on that machine. Code needs a test and a gate, and those need a
 repository: making the toolbox is then the plan's first change, and its name and layout
 are the person's to say.

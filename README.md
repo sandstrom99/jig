@@ -4,7 +4,7 @@
 
 A jig holds the work and guides the tool, so the same cut comes out right every time. A
 skill or an agent definition does that for a model. This is the toolroom where those get
-made and kept sharp: one command on PATH, and a Claude Code plugin with five skills. No
+made and kept sharp: one command on PATH, and five skills shared by Claude Code and Codex. No
 server, no daemon, no web page.
 
 Say you changed a skill, and its runs feel faster now. Six runs before and six after, in
@@ -27,7 +27,7 @@ change an improvement when the number says so.
 
 ## Get started
 
-You need Node 24 or later and git, and Claude Code for the skills.
+You need Node 24 or later and git, and Claude Code or Codex for the skills.
 
 ```bash
 git clone https://github.com/sandstrom99/jig ~/.local/share/jig
@@ -37,7 +37,11 @@ git clone https://github.com/sandstrom99/jig ~/.local/share/jig
 That is the whole install. Nothing is built: Node runs the source, so the clone is the
 install. `jig doctor` prints one row per thing a working install needs, and beside each
 failing row the command that fixes it. `--fix` runs those commands: it links `jig` into
-`~/.local/bin` and gives Claude Code the plugin. Without `--fix` it changes nothing.
+`~/.local/bin` and registers the plugin when Claude Code is on PATH.
+When Codex is on PATH, doctor checks the five user skills against the install.
+On a standalone install, `--fix` links missing skills under `~/.agents/skills`.
+It leaves existing entries alone. If another installer manages the skill links,
+refresh them through that installer. Without `--fix`, doctor changes nothing.
 
 One thing stays yours. If the `path` row still fails, it prints the line that puts
 `~/.local/bin` on PATH, for your shell's startup file.
@@ -50,20 +54,32 @@ Before you build anything, see what is already there:
 jig sessions
 ```
 
-It reads the transcripts Claude Code already keeps and prints one summary of all of them:
+It reads both agents' local session files. To look at just one, use
+`jig sessions --harness codex` or `jig sessions --harness claude`.
+`--project` matches the Codex working directory or the Claude project slug.
+The summary covers
 
 - sessions and active minutes
 - tool errors, by their text
-- the agents spawned, and their tokens
+- the agents spawned, and their tokens when reported
 - the cost Claude Code recorded
 - the skills and slash commands that ran, each with the sessions it ran in
 
 Pick a name from that last line to see its sessions row by row: `jig sessions --skill
 NAME`, or `--agent NAME`, or `--match TEXT` for something you typed.
 
+Codex stores rollouts under `$CODEX_HOME/sessions` (normally
+`~/.codex/sessions`). Both JSONL and Zstandard-compressed files work.
+`jig sessions --harness codex --paths` lists the root rollouts you can
+hand to `jig cost --rates rates.json`. Supply `input`, `read` (cached input)
+and `output` per million tokens for each model. Separate child rollouts
+are excluded from the parent total. Include their paths explicitly to
+price them. Use `--match` for text a person typed, including a literal
+`$skill`. `--skill` finds recorded skill loads.
+
 ### Say what you want
 
-The plugin gives a session five skills. Nobody has to name one: each is reached by what
+The install gives a session five skills. Nobody has to name one: each is reached by what
 you say.
 
 | Say something like | Skill | What it does |
@@ -126,9 +142,9 @@ file, with its reason.
 
 | Verb | What |
 |---|---|
-| `jig doctor [--fix] [--json]` | is this install healthy: Node, the install clone and whether it is behind its origin, the bin link, PATH, the state directory, the plugin and whether Claude Code reads it from the install; `--fix` runs the command each failing row prints, which is the setup of a new machine and the update of an old one |
+| `jig doctor [--fix] [--json]` | is this install healthy: Node, the install clone and whether it is behind its origin, the bin link, PATH, the state directory, the Claude plugin and Codex user skills; `--fix` runs the command each failing row prints, which is the setup of a new machine and the update of an old one |
 | `jig log [<name>] [append COL=VALUE…] [schema [--columns a,b]] [import <file>] [--by COL] [--where EXPR] [--ratio A/B] [--split D] [--show COL] [--bars] [--json]` | the run logs: every log with its rows and period; one log tallied; a row appended under its header; its columns declared or extended; an existing TSV imported |
-| `jig sessions [--match TEXT] [--agent NAME] [--skill NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the Claude Code sessions whose user turns match, that spawned an agent kind or that called a skill: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made. With no pick it is the first look: every session as one summary, then the skills called and the slash commands typed, each with its sessions |
+| `jig sessions [--harness NAME] [--match TEXT] [--agent NAME] [--skill NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the sessions whose user turns match, that spawned an agent kind or that called a skill: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made. With no pick it is the first look: every session as one summary, then the skills called and the slash commands typed, each with its sessions |
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
 | `jig sections <file> [--level N] [--json]` | words per section of a skill or an agent file, as bars input, to set what the text spends against what runs exercise |
 | `jig draw bars [--width N] [--per UNITS] \| tree [--diff]` | the agent's text UI: text bars from panels on stdin, the scale on stderr; a call, file or component tree from indented lines, comments aligned, `--diff` for a `diff` block |
@@ -147,9 +163,16 @@ read with `jig fires`.
 `jig eval` says which of two versions of an agent file does a job better, on a
 repository's own merged pull requests. It knows two jobs: `where`, saying where in the
 code a change would be made, and `review`, catching a fault planted in a change. The agent
-file is any Claude Code subagent that does one of them, yours as it is. You need `gh`
-signed in for the repository and `claude` on PATH, and every case is one headless session
-on the agent's own model, so start with a few.
+file selects the runner. Use a Claude Code Markdown agent or a Codex TOML role.
+Sign in to `gh` and the matching CLI. Each case runs a headless session, so
+start with a few.
+
+For Codex, use a standalone role with one double-quoted string per field.
+The reader accepts `name`, `description`, `developer_instructions`, and optionally
+`model` and `model_reasoning_effort`. For example, after creating cases, run
+`jig eval where run --repo . ~/.codex/agents/explorer.toml --name codex-explorer`.
+Choose distinct variant names when comparing two roles with the same filename.
+See `jig eval --help` for the sandbox and scoring differences.
 
 ```bash
 jig eval where cases --repo <repository> --count 8
@@ -174,7 +197,7 @@ A report does not have to look like anyone else's. A path the checkout holds is 
 pointer wherever it stands, and a review that lists nothing the score can split is read
 whole by the judge. What the score could not read, and what a session was refused, it
 says on stderr beside the table, so a zero has its reason next to it. The task a session
-is handed is `--task`, a tool it may also call is `--allow`, and the help prints the
+is handed is `--task`, an extra Claude tool is `--allow`, and the help prints the
 defaults of both.
 
 ## Tell a move from noise

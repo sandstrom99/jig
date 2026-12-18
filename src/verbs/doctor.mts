@@ -15,9 +15,21 @@
 // It exists because the install is nothing but a clone and a symlink, and neither says
 // when it is missing, points somewhere else or has fallen behind: `doctor` says whether
 // this machine has both, whether the clone is at its origin's main, whether the `jig` on
-// PATH is that install, and whether Claude Code reads the plugin from it.
+// PATH is that install, and whether the installed agents see its skills.
+// With Codex on PATH, check the user skills against the install. Existing files
+// belong to their installer. --fix only adds missing links on a standalone install.
 
-import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import {
+  readFileSync,
+  readdirSync,
+  accessSync,
+  constants,
+  existsSync,
+  lstatSync,
+  readlinkSync,
+  realpathSync,
+} from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type ArgSpec, onlyFlags, parseArgs } from "../lib/args.mts";
 import { answer, say, warn } from "../lib/cli.mts";
@@ -57,6 +69,8 @@ export type World = {
   run: (cmd: string, args: string[], opts?: { timeoutMs?: number }) => ProcResult;
   /** True when `p` exists and this user may write it; never creates it. */
   writable: (p: string) => boolean;
+  skills: (dir: string) => string[];
+  sameFile: (a: string, b: string) => boolean;
 };
 
 export function realWorld(): World {
@@ -87,6 +101,15 @@ export function realWorld(): World {
     // that runs doctor unasked has nobody at it: git fails instead of waiting.
     run: (cmd, args, opts) =>
       runSync(cmd, args, { ...opts, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }),
+    skills: (dir) =>
+      existsSync(dir) ? readdirSync(dir).filter((id) => existsSync(join(dir, id, "SKILL.md"))) : [],
+    sameFile: (a, b) => {
+      try {
+        return readFileSync(a).equals(readFileSync(b));
+      } catch {
+        return false;
+      }
+    },
     writable: (p) => {
       try {
         accessSync(p, constants.W_OK);
@@ -131,6 +154,7 @@ export function diagnose(w: World): Row[] {
     pathRow(w, link, wantReal),
     stateRow(w),
     pluginRow(w, inst),
+    ...(w.which("codex") ? [codexRow(w, inst)] : []),
   ];
 }
 
@@ -247,6 +271,38 @@ function stateRow(w: World): Row {
   if (w.writable(at))
     return { id: "state", status: "pass", message: at === dir ? dir : `${dir} (not yet created)` };
   return { id: "state", status: "fail", message: `cannot write ${dir}` };
+}
+
+function codexRow(w: World, inst: string): Row {
+  const id = "codex";
+  const source = join(inst, "plugins", "jig", "skills");
+  const dest = join(w.env.HOME || homedir(), ".agents", "skills");
+  const names = w.skills(source);
+  if (!names.length) return { id, status: "skip", message: "no skills to compare in the install" };
+  const changed: string[] = [];
+  const steps: string[][] = [];
+  let managed = false;
+  for (const name of names) {
+    const from = join(source, name);
+    const to = join(dest, name);
+    const target = w.linkTarget(to);
+    if (target !== null && target !== (w.realpath(from) ?? from)) managed = true;
+    if (w.sameFile(join(from, "SKILL.md"), join(to, "SKILL.md"))) continue;
+    changed.push(name);
+    if (!w.exists(to) && target === null) steps.push(["ln", "-s", from, to]);
+  }
+  if (!changed.length)
+    return { id, status: "pass", message: `all ${names.length} user skills match the install` };
+  const row: Row = {
+    id,
+    status: "warn",
+    message: `missing or different user skills in ${dest}: ${changed.join(", ")}`,
+  };
+  if (managed)
+    return { ...row, message: `${row.message}. Refresh through the existing skill installer.` };
+  if (steps.length === 0) return row;
+  if (!w.exists(dest)) steps.unshift(["mkdir", "-p", dest]);
+  return { ...row, ...fixBy(...steps) };
 }
 
 /** What `claude plugin list --json` prints per installed plugin, the fields read here. */

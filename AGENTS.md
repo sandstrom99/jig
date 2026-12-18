@@ -6,8 +6,8 @@ request, or does not happen.
 
 ## What this is
 
-Tools about coding agents, as one command with verbs, plus the Claude Code plugin
-that ships the skills and agents those verbs serve. `jig` runs its `.mts` source
+Tools about coding agents, as one command with verbs, plus skills shared by
+Claude Code and Codex. `jig` runs its `.mts` source
 under Node 24 with no build step and no runtime dependency, so a clone is the
 install. Tools about agents, measured on any repository: not a product's own
 tooling, not machine configuration, not a tracker.
@@ -22,9 +22,11 @@ development clone anywhere else, and in worktrees beside it.
 - **`jig` on PATH runs the install.** Where a line below runs `jig` by hand, it
   means this checkout's: `export PATH="$PWD/bin:$PATH"` first.
 - **After a merge**, bring the install up to it: `git -C ~/.local/share/jig pull
-  --ff-only`. Nothing more: the verbs change at once, and Claude Code reads the skills
+  --ff-only`. The verbs change at once, and Claude Code reads the skills
   from the install's folder, so a changed one reaches a session at its next start
-  (`docs/design.md` §7).
+  (`docs/design.md` §7). Standalone Codex skill links also follow the pull.
+  When a machine manages skill copies, reapply its configuration and check
+  `jig doctor`.
 - **Arm the gate once per clone:** `git config core.hooksPath .githooks` and
   `npm install`. The pre-push hook and the Claude Stop hook do nothing without them,
   silently.

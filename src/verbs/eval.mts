@@ -1,17 +1,22 @@
 // jig eval — measure an agent file at one of two jobs, on a repository's merged changes.
 //
 //   jig eval where cases --repo DIR [--count 24] [--scan 150] [--max-files 12] [--types feat,fix,refactor,perf] [--skip-scopes a,b] [--exclude REGEX] [--drop REGEX]
-//   jig eval where run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--premise] [--drift N] [--fresh] [--jobs 6]
+//   jig eval where run --repo DIR <agent.md|agent.toml>… [--name N]… [--task FILE] [--allow TOOL]… [--premise] [--drift N] [--fresh] [--jobs 6]
 //   jig eval where score --repo DIR [--baseline V]
 //   jig eval where clean --repo DIR
-//   jig eval review run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]
+//   jig eval review run --repo DIR <agent.md|agent.toml>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]
 //   jig eval review score --repo DIR [--baseline V] [--calls NAME=REGEX]…
 //   jig eval review clean --repo DIR
 //
 // Two jobs an agent can be given, each measured variant against variant on the same
 // cases: `where`, saying where in the code a change would be made, and `review`, catching
-// a fault planted in a change. An agent file is a Claude Code subagent, frontmatter and a
-// prompt. Any that does one of the jobs can be measured, and two versions of it are two
+// a fault planted in a change. Markdown roles run with Claude Code, standalone .toml
+// roles with Codex. Codex roles use one double-quoted string per field (name,
+// description, developer_instructions and optional model, model_reasoning_effort).
+// Codex runs use ephemeral exec, read-only for where, workspace-write for review,
+// without user config or hooks. Its review judge uses read-only exec. Tool lists,
+// --allow and --with-agent are Claude-specific. Unreported metrics print as dashes.
+// Any that does one of the jobs can be measured, and two versions of it are two
 // variants. The numbers compare variants; none is a score to read on its own.
 //
 // A session gets the file's prompt and, of its frontmatter, the description, tools, model,
@@ -145,6 +150,7 @@ import {
   parseArgs,
   text,
 } from "../lib/args.mts";
+import { codexRole, execArgs, execEvents } from "../lib/codex-eval.mts";
 import { UsageError, say, warn } from "../lib/cli.mts";
 import { fixed, median, roundHalfEven, sum } from "../lib/format.mts";
 import { type JsonOpts, toJson } from "../lib/json.mts";
@@ -263,6 +269,7 @@ export type Plant = {
   patch: string;
 };
 export type Agent = {
+  harness?: "codex";
   description: string;
   prompt: string;
   tools?: string[];
@@ -274,6 +281,7 @@ export type Agent = {
 export type Asked = { task: string; allow: string[] };
 export type ToolUse = { type?: string; name?: string; input?: Record<string, unknown> };
 export type Result = {
+  harness?: "codex";
   type?: string;
   subtype?: string | null;
   result?: string | null;
@@ -537,6 +545,7 @@ export const leftOut = (path: string): string[] =>
  * the session has every tool the job allows, as an agent with none has every tool.
  */
 export function agentOf(path: string, name: string): Agent {
+  if (path.endsWith(".toml")) return codexRole(readText(path), path);
   const { meta, body } = frontmatter(path);
   const agent: Agent = { description: meta.get("description") ?? name, prompt: strip(body) };
   const tools = (meta.get("tools") ?? "")
@@ -627,10 +636,10 @@ export const whereQuestion = (c: Case | CaseFile): string =>
 
 /** A finished run: its stream holds a result, so it is not asked again. */
 const finished = (out: string): boolean =>
-  existsSync(out) && readFileSync(out, "utf8").includes('"type":"result"');
+  existsSync(out) && /"type"\s*:\s*"(?:result|turn\.completed)"/.test(readFileSync(out, "utf8"));
 
 /**
- * One `claude -p` session, its stream-json in `<out>.jsonl`, its stderr in `.err`, and its
+ * One headless session, its JSONL in `<out>.jsonl`, its stderr in `.err`, and its
  * seconds in `.time`. A session that times out or cannot start throws and writes no time.
  * One killed by a signal from outside is warned about and timed, and the others go on, as
  * the scripts' `subprocess.run` returned a negative status there rather than raising.
@@ -641,9 +650,11 @@ async function session(
   cwd: string,
   timeoutMs: number,
   env: NodeJS.ProcessEnv,
+  input?: string,
 ): Promise<void> {
   const t0 = Date.now();
-  const r = await runAsync("claude", args, {
+  const r = await runAsync(input === undefined ? "claude" : "codex", args, {
+    input,
     cwd,
     env,
     stdout: out,
@@ -651,6 +662,8 @@ async function session(
     timeoutMs,
   });
   if (r.status === null && r.signal === null) throw new Error(`${out}: ${r.stderr}`);
+  if (input !== undefined && (r.status !== 0 || !finished(out)))
+    throw new Error(`Codex run failed: see ${out} and its .err file`);
   if (r.signal !== null) warn(`${basename(dirname(out))} ${basename(out, ".jsonl")}: ${r.stderr}`);
   writeFileSync(`${out.slice(0, -6)}.time`, fixed((Date.now() - t0) / 1000, 1));
 }
@@ -669,6 +682,15 @@ export async function runOne(
   const out = join(state, "runs", name, `${kind}-${c.pr}.jsonl`);
   if (finished(out)) return;
   const root = checkout(state, c, env);
+  if (agent.harness === "codex")
+    return session(
+      execArgs("where", agent),
+      out,
+      cwd,
+      900_000,
+      env,
+      fill(asked.task, { root, question }),
+    );
   const args = [
     "-p",
     fill(asked.task, { root, question }),
@@ -724,6 +746,7 @@ type Job = {
 /** Says, once per agent file, which of its frontmatter no session is handed. */
 function warnLeftOut(paths: string[]): void {
   for (const path of paths) {
+    if (path.endsWith(".toml")) continue;
     const keys = leftOut(path);
     if (keys.length > 0)
       warn(
@@ -813,7 +836,9 @@ function events(path: string): Event[] {
       // A line cut off by a killed session; the rest of the stream still counts.
     }
   }
-  return out;
+  return out.some((e) => e.type === "thread.started" || e.type === "turn.completed")
+    ? execEvents(out)
+    : out;
 }
 
 const toolUses = (e: Event): ToolUse[] =>
@@ -926,7 +951,8 @@ const signed = (x: number): string => {
   return s.startsWith("-") ? s : `+${s}`;
 };
 /** Python's `f"{x:{width}.{digits}f}"`. */
-const num = (x: number, width: number, digits: number): string => fixed(x, digits).padStart(width);
+const num = (x: number, width: number, digits: number): string =>
+  (Number.isNaN(x) ? "-" : fixed(x, digits)).padStart(width);
 
 /**
  * The `--baseline` block: each other variant's paired mean difference and interval, by
@@ -944,14 +970,17 @@ function paired<K, R extends Record<string, unknown>>(
     if (v === baseline) continue;
     const both = [...row.keys()].filter((k) => base.has(k));
     if (both.length === 0) continue;
-    const told = keys.map((k) => {
+    const available = keys.filter((k) =>
+      both.every((p) => Number.isFinite(base.get(p)![k]) && Number.isFinite(row.get(p)![k])),
+    );
+    const told = available.map((k) => {
       const at = (r: R): number => r[k] as number;
       return comparePaired(
         both.map((p) => at(base.get(p)!)),
         both.map((p) => at(row.get(p)!)),
       );
     });
-    const parts = keys.map((k, i) => {
+    const parts = available.map((k, i) => {
       const c = told[i]!;
       // One case shows no spread, so its difference stands without an interval.
       const range =
@@ -959,7 +988,7 @@ function paired<K, R extends Record<string, unknown>>(
       return `${k} ${signed(c.diff)}${range}`;
     });
     out.push(`  ${v}: ${parts.join("  ")}`);
-    const open = keys.flatMap((k, i) => {
+    const open = available.flatMap((k, i) => {
       const c = told[i]!;
       return c.verdict === "moved" || c.need === null ? [] : [`${k} ${c.need[0]}`];
     });
@@ -1052,7 +1081,11 @@ export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv, note: Note = warn
       if (res.subtype !== "success") notes.push(`${v} #${pr}: ${subtypeOf(res)}`);
       const wt = join(state, "wt", String(pr));
       const s = scoreWhere(text, c, wt);
-      row.set(pr, { ...s, cost: res.total_cost_usd || 0, secs: secsOf(f) });
+      row.set(pr, {
+        ...s,
+        cost: res.harness === "codex" ? NaN : res.total_cost_usd || 0,
+        secs: secsOf(f),
+      });
       denied.push(...denials(res));
       if (!isDir(wt)) gone.add(pr);
       else if (res.subtype === "success" && s.files === 0) nameless += 1;
@@ -1216,6 +1249,15 @@ export async function reviewerRunOne(
   if (finished(out)) return;
   const wt = join(d, "wt", name, plant.id);
   const files = prepare(c, wt, plant, env);
+  if (agent.harness === "codex")
+    return session(
+      execArgs("review", agent),
+      out,
+      wt,
+      2_400_000,
+      env,
+      prompt(wt, plant, files, asked.task),
+    );
   const args = [
     "-p",
     prompt(wt, plant, files, asked.task),
@@ -1364,6 +1406,7 @@ export async function judge(
   es: Entry[],
   env: NodeJS.ProcessEnv,
   whole = "",
+  codex = false,
 ): Promise<number> {
   const cache = `${path.slice(0, -6)}.judge.json`;
   if (existsSync(cache))
@@ -1371,27 +1414,30 @@ export async function judge(
   let match = 0;
   if (es.length > 0 || whole !== "") {
     const listing = es.map((e, i) => `Entry ${i + 1}:\n${e.text}`).join("\n\n");
-    const r = await runAsync(
-      "claude",
-      [
-        "-p",
-        es.length > 0
-          ? judgePrompt(plant.fault.desc, listing)
-          : wholePrompt(plant.fault.desc, whole),
-        "--model",
-        "sonnet",
-        "--tools",
-        "",
-        "--output-format",
-        "json",
-        "--strict-mcp-config",
-        "--no-session-persistence",
-      ],
-      { env, timeoutMs: 300_000 },
-    );
-    if (r.status === null) throw new Error(`the judge on ${path}: ${r.stderr}`);
-    const said = (JSON.parse(r.stdout) as { result?: string }).result ?? "";
+    const question =
+      es.length > 0 ? judgePrompt(plant.fault.desc, listing) : wholePrompt(plant.fault.desc, whole);
+    const r = codex
+      ? await runAsync("codex", execArgs("judge"), { env, input: question, timeoutMs: 300_000 })
+      : await runAsync(
+          "claude",
+          [
+            "-p",
+            question,
+            "--model",
+            "sonnet",
+            "--tools",
+            "",
+            "--output-format",
+            "json",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+          ],
+          { env, timeoutMs: 300_000 },
+        );
+    if (r.status !== 0) throw new Error(`the judge on ${path}: ${r.stderr}`);
+    const said = codex ? r.stdout : ((JSON.parse(r.stdout) as { result?: string }).result ?? "");
     const m = /"match"\s*:\s*(\d+)/.exec(said);
+    if (codex && !m) throw new Error(`Codex returned no judgment for ${path}`);
     match = m ? Number(m[1]) : 0;
   }
   writeFileSync(cache, `{"match": ${match}}`);
@@ -1433,7 +1479,7 @@ export async function scoreOne(
   // no entry is one this job cannot split, and the judge reads it whole.
   const lists = strip(section(text, "Fixed") + section(text, "Findings")) !== "";
   const whole = es.length === 0 && strip(text) !== "" && (lists || !IN_SHAPE.test(text));
-  const m = await judge(path, plant, es, env, whole ? text : "");
+  const m = await judge(path, plant, es, env, whole ? text : "", res.harness === "codex");
   const hit = m > 0 && m <= es.length ? es[m - 1]! : null;
   const wt = join(d, "wt", name, plant.id);
   const touched =
@@ -1452,9 +1498,9 @@ export async function scoreOne(
     other: es.length - (hit ? 1 : 0),
     calls: calls.map((k) => tools.filter((t) => k.rx.test(probe(t))).length),
     spawned,
-    peak,
-    cost: res.total_cost_usd || 0,
-    turns: res.num_turns || 0,
+    peak: res.harness === "codex" ? NaN : peak,
+    cost: res.harness === "codex" ? NaN : res.total_cost_usd || 0,
+    turns: res.harness === "codex" ? NaN : res.num_turns || 0,
     secs: secsOf(path),
     ok: res.subtype === "success" && (es.length > 0 || whole || text.includes("## Checked")),
     whole,
@@ -1568,12 +1614,12 @@ const USAGE: Record<string, Record<string, string>> = {
   where: {
     cases:
       "jig eval where cases --repo DIR [--count 24] [--scan 150] [--max-files 12] [--types …] [--skip-scopes …] [--exclude REGEX] [--drop REGEX]",
-    run: "jig eval where run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--premise] [--drift N] [--fresh] [--jobs 6]",
+    run: "jig eval where run --repo DIR <agent.md|agent.toml>… [--name N]… [--task FILE] [--allow TOOL]… [--premise] [--drift N] [--fresh] [--jobs 6]",
     score: "jig eval where score --repo DIR [--baseline V]",
     clean: "jig eval where clean --repo DIR",
   },
   review: {
-    run: "jig eval review run --repo DIR <agent.md>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]",
+    run: "jig eval review run --repo DIR <agent.md|agent.toml>… [--name N]… [--task FILE] [--allow TOOL]… [--with-agent FILE]… [--only IDS] [--fresh] [--jobs 6]",
     score: "jig eval review score --repo DIR [--baseline V] [--calls NAME=REGEX]…",
     clean: "jig eval review clean --repo DIR",
   },
@@ -1610,6 +1656,14 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
         : `takes no positional: ${usage}`,
     );
   const repo = repoOf(opts, usage, env);
+  if (files.some((f) => f.endsWith(".toml")) && (opts.allow || opts["with-agent"]))
+    throw new UsageError("--allow and --with-agent require Markdown agents");
+  const names = list(opts, "name");
+  const variants = files.map((path, i) => variantName(path, i, names));
+  if (new Set(variants).size !== variants.length)
+    throw new UsageError("give each agent a distinct --name when filenames share a stem");
+  if (variants.some((v) => !v || v === "." || v === ".." || v.includes("/")))
+    throw new UsageError("each variant name must be a single directory name");
   const jobs = whole(opts, "jobs", 6);
   if (jobs < 1) throw new UsageError(`--jobs is at least 1, not ${jobs}`);
   const baseline = text(opts, "baseline");
@@ -1635,7 +1689,7 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
         {
           repo,
           agents: files,
-          names: list(opts, "name"),
+          names,
           premise: opts.premise === true,
           drift: whole(opts, "drift", 0),
           fresh: opts.fresh === true,
@@ -1656,7 +1710,7 @@ export async function run(argv: string[], env: NodeJS.ProcessEnv = process.env):
         {
           repo,
           agents: files,
-          names: list(opts, "name"),
+          names,
           withAgent: list(opts, "with-agent"),
           only: text(opts, "only"),
           fresh: opts.fresh === true,
