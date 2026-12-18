@@ -54,6 +54,16 @@ test("run hands back the status and the output, and feeds the input it is given"
   assert.deepEqual(r, { status: 3, stdout: "ABC", stderr: "done\n", signal: null });
 });
 
+test("run preserves the diagnostic when a child exits before reading a long prompt", async () => {
+  const r = await run(
+    process.execPath,
+    ["-e", "console.error('not signed in'); process.exitCode = 3"],
+    { input: "x".repeat(4_000_000) },
+  );
+  assert.equal(r.status, 3);
+  assert.equal(r.stderr, "not signed in\n");
+});
+
 test("run streams stdout and stderr into the files it is handed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "proc-"));
   try {
