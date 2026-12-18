@@ -28,12 +28,23 @@ development clone anywhere else, and in worktrees beside it.
   When a machine manages skill copies, reapply its configuration and check
   `jig doctor`.
 - **Arm the gate once per clone:** `git config core.hooksPath .githooks` and
-  `npm install`. The pre-push hook and the Claude Stop hook do nothing without them,
-  silently.
+  `npm install`. The pre-push hook refuses a push when dependencies are
+  missing.
+
+## Claude Code in this checkout
+
+The registered marketplace loads the plugin from the install even in a
+development checkout. Use the local plugin explicitly when testing edits
+under `plugins/jig/`.
+
+`.claude/settings.json` runs `fmt-postwrite.sh` on code files Claude writes.
+On Stop, `stop-check.sh` checks formatting, lint and types for files changed
+in the session. A failure returns the output to the session so work can
+continue. Both hooks skip clones without `node_modules`.
 
 ## Verify a change
 
-One command, about a second, before you say anything works:
+Run the full check before reporting that a change works.
 
 ```bash
 npm run verify        # format check, lint, type check, then every test
