@@ -148,7 +148,7 @@ file, with its reason.
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
 | `jig sections <file> [--level N] [--json]` | words per section of a skill or an agent file, as bars input, to set what the text spends against what runs exercise |
 | `jig draw bars [--width N] [--per UNITS] \| tree [--diff]` | the agent's text UI: text bars from panels on stdin, the scale on stderr; a call, file or component tree from indented lines, comments aligned, `--diff` for a `diff` block |
-| `jig eval where \| review cases \| run \| score \| clean --repo DIR [--baseline V] [--name N] [--task FILE] [--allow TOOL] [--calls NAME=REGEX] [--premise] [--drift N] [--with-agent FILE] [--only IDS] [--fresh] [--jobs N]` | measure an agent file at one of two jobs, variant against variant, on a repository's merged pull requests: `where` a change would be made, scored against the files and lines the merge changed, and `review`, scored by whether a planted fault is caught. Any agent file that does one of the jobs: the task a session is handed and the tools it may call are flags, and `--help` says which shape of report fills which column |
+| `jig eval where \| review cases \| run \| score \| clean --repo DIR [--judge CLI:MODEL] [--baseline V] [--name N] [--task FILE] [--allow TOOL] [--calls NAME=REGEX] [--premise] [--drift N] [--with-agent FILE] [--only IDS] [--fresh] [--jobs N]` | measure an agent file at one of two jobs, variant against variant, on a repository's merged pull requests: `where` a change would be made, scored against the files and lines the merge changed, and `review`, scored by whether a planted fault is caught. Any agent file that does one of the jobs: the task a session is handed and the tools it may call are flags, and `--help` says which shape of report fills which column |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA] [--json]` | lines of code in a tracked tree by area and by language, as the panels `jig draw bars` draws; generated code left out, vendored code counted apart, tests counted in each area; `--files` for one area's files, the size signal of the ladder |
 | `jig fires <result> [--baseline RESULT] [--name N] [--rows] [--json]` | how often each skill fired when it should and when it should not, counted from the result `claude plugin eval` wrote about a plugin's fire cases; `--baseline` for the paired difference per skill with its interval, `--rows` for the rows of a run log |
 | `jig compare --before N… --after N… [--paired] [--json]` | whether a number moved between two sets, from any measure of yours or jig's: how much, with its 95% interval; `moved`, `noise` or `too few`; and how many more runs would tell. Two files, or `-` for stdin, in place of the flags; `--paired` when each number has a partner in the other set |
@@ -189,9 +189,22 @@ For `review` the cases are faults you plant, two small files each, written as
 `jig eval --help` describes:
 
 ```bash
-jig eval review run --repo <repository> <agent.md>
-jig eval review score --repo <repository>
+jig eval review run --repo . ~/.claude/agents/reviewer.md ~/.codex/agents/reviewer.toml --name claude --name codex
+jig eval review score --repo . --judge claude:sonnet --baseline claude
+jig eval review score --repo . --baseline claude
 ```
+
+Choose one judge for the comparison with `--judge claude:MODEL` or
+`--judge codex:MODEL`. The middle command sends uncached findings and the planted
+fault description to that judge, which can cost money. A model alias like
+`sonnet` can change over time. Use a fixed model version when you need to
+reproduce a comparison.
+
+The last command reads saved verdicts offline. It prints a table only when every
+verdict it needs came from the same judge and still matches the report, planted
+fault and question. Rerun with `--judge` to replace missing or stale verdicts,
+including old files containing only a match number. The reviewer sessions stay
+on disk. The judge's name goes to stderr alongside the table.
 
 A report does not have to look like anyone else's. A path the checkout holds is a
 pointer wherever it stands, and a review that lists nothing the score can split is read

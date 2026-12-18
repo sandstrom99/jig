@@ -158,8 +158,7 @@ README and reject unknown settings to keep comparisons reproducible. The
 prompt goes into developer instructions and the case goes on stdin. Each
 case uses an ephemeral session without user config, hooks or subagents.
 Search uses the read-only sandbox. Review uses workspace write inside the
-prepared checkout and a separate read-only Codex judge with shell disabled.
-Keep the raw event stream. The scorer reads completed commands, file edits
+prepared checkout. Keep the raw event stream. The scorer reads completed commands, file edits
 and the final answer. Missing cost, peak and turn data show as dashes.
 Claude tool permissions and additional roles have no equivalent in this
 runner. Skill firing experiments still use Claude's plugin runner.
@@ -172,8 +171,7 @@ input and reasoning is part of output. Only price the rollout files supplied.
 `jig eval` measures an agent file at a job, and it knows two: `where`, saying where in the
 code a change would be made, and `review`, catching a fault planted in a change. Both are
 helpers most setups that run agents have, and both have an answer a repository already
-holds or a person can plant in it. Each decision below was made on 2026-12-07, when the
-verb was opened to agents that are not its author's (§12).
+holds or a person can plant in it. The original design from 2026-12-07 opened the verb to other agents (§12).
 
 - **A job is named by what the agent is asked, never by an agent.** Until that day the
   command line said `explorer` and `reviewer`, the names of two agent files of the
@@ -185,6 +183,19 @@ verb was opened to agents that are not its author's (§12).
   which files are no answer (`--exclude`). No settings file holds them (§11): a flag is
   said where the call is, and a variant's task and tools are kept beside its runs, so a
   second `run` under the same name with another task is refused.
+- **One judge reads every variant.** A reviewer chosen by file extension must
+  never choose its own judge. `review score --judge claude:MODEL` runs Claude
+  without tools. `--judge codex:MODEL` runs read-only Codex with the shell
+  disabled. Both receive the same question for the same evidence. Each
+  `.judge.json` stores the CLI and model, a SHA-256 digest and the answer.
+  The digest covers that judge, the full report, the planted fault and the
+  exact question, so changing the rubric invalidates the verdict. The answer
+  must be an integer from zero through the entry count (zero or one for a
+  whole report). A malformed answer stops scoring.
+  Without `--judge`, scoring stays offline and requires matching verdicts
+  for one judge across the comparison. A missing, old or inconsistent cache
+  stops the table and prints a command to refresh it. An empty list under
+  the expected headings scores zero without a judge.
 - **The shape of a report is written down, and a report in another shape is still
   measured where it can be.** A path that names a file of the checkout is a pointer
   wherever it stands. A review that lists no numbered entry is handed to the judge whole,
@@ -431,7 +442,7 @@ the header is complete, and `--json` the line under the table states once.
 | `jig sections <file>` | words per section of a skill or an agent file, to set what the text spends against what runs exercise | a Markdown file | nothing |
 | `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |
 | `jig draw tree [--diff]` | a call, file or component tree from indented lines on stdin, two spaces a level and the comments in one column; `--diff` keeps a diff marker in the first column | stdin | nothing |
-| `jig eval where \| review cases \| run \| score \| clean` | measure an agent file at one of two jobs, variant against variant, on a repository's merged changes: `where` a change would be made, against the files and lines the merge changed, and `review`, by whether a planted fault is caught (§3, *The two jobs the eval knows*) | a repository, `gh`, `claude -p` or `codex exec` | the eval's state directory |
+| `jig eval where \| review cases \| run \| score \| clean [--judge CLI:MODEL]` | measure an agent file at one of two jobs, variant against variant, on a repository's merged changes: `where` a change would be made, against the files and lines the merge changed, and `review`, by whether a planted fault is caught (§3, *The two jobs the eval knows*) | a repository, `gh`, `claude -p` or `codex exec` | the eval's state directory |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA]` | lines of code in a tracked tree, by area and by language, as the panels `jig draw bars` draws: generated code left out, vendored code counted apart, tests counted in each area, `--files` for the lines per file of one area; the size signal of §3, for the audit's reading of a tool's shape. Areas come from a map on the machine, `~/.config/jig/loc/<repo>.json`, never from the repository | a repository, `cloc` | nothing |
 | `jig fires <result> [--baseline RESULT] [--rows]` | how often each skill fired when it should and when it should not, counted per skill from a plugin's fire cases (§3); `--baseline` for the paired difference against another result with its interval, `--rows` for the rows of the `fires` log | a result of `claude plugin eval` | nothing |
 | `jig compare --before N… --after N… [--paired]` | whether a number moved between two sets from any measure: how much, with its 95% interval, `moved`, `noise` or `too few`, and how many more runs would tell (§3, *Whether a number moved*). Two files, or `-` for stdin, in place of the flags; `--paired` when each number has a partner in the other set | two sets of numbers | nothing |
@@ -566,7 +577,7 @@ plugins/jig/                 the Claude Code plugin: .claude-plugin/plugin.json 
   evals/fires/<skill>/       the fire cases of each skill, one directory per phrase, for `claude plugin eval`
 .claude-plugin/marketplace.json   the repository root is the marketplace the plugin installs from
 docs/design.md               this file
-AGENTS.md                    how to work here; CLAUDE.md adds what is Claude Code's own
+AGENTS.md                    how to work here, including the Claude Code hooks
 ```
 
 A skill lives in `plugins/jig/skills/<name>/`,
