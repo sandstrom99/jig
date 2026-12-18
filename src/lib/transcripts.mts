@@ -1,12 +1,11 @@
-// transcripts.mts: Claude Code's session transcripts, the one module that knows where they are and what a record looks like.
+// transcripts.mts: shared session discovery, Claude Code records and dispatch to the Codex reader.
 //
 //   import { candidates, matchNeedles, projectsDir, usageOf } from "../lib/transcripts.mts";
 //   for (const c of candidates([projectsDir()], [], matchNeedles("<command-name>/compact</command-name>"), [])) …
 //   for (const c of transcripts([projectsDir()], [])) …
 //
-// Two verbs read them, `jig sessions` and `jig cost`, and a third will. A second harness
-// is a second reader behind the same verbs, never a second set of verbs, so the paths,
-// the record shapes and the quirks of both live here and nowhere else. It replaced the
+// Both `jig sessions` and `jig cost` use the readers here and in codex.mts.
+// The Claude reader replaced the
 // readers inside sessions.py and session-cost.py, and reads as they did, so the verbs'
 // output diffs clean against theirs: files in Python's glob order, bytes decoded as UTF-8
 // with replacement, and a transcript's lines split on "\n" alone, because JSON keeps
@@ -20,6 +19,7 @@
 import { closeSync, opendirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
+import { codexMessages, codexUsage, rolloutBytes, rolloutInfo, rollouts } from "./codex.mts";
 import { int, words } from "./text.mts";
 
 /** A leading `~` or `~/`, as Python's expanduser: HOME without its trailing slashes. */
@@ -31,7 +31,12 @@ export const expandHome = (p: string, env: NodeJS.ProcessEnv = process.env): str
 
 /** `~/.claude/projects`, where Claude Code keeps one directory of transcripts per project. */
 export const projectsDir = (env: NodeJS.ProcessEnv = process.env): string =>
-  expandHome("~/.claude/projects", env);
+  env.CLAUDE_CONFIG_DIR
+    ? pyJoin(env.CLAUDE_CONFIG_DIR, "projects")
+    : expandHome("~/.claude/projects", env);
+
+export const sessionsDir = (env: NodeJS.ProcessEnv = process.env): string =>
+  pyJoin(env.CODEX_HOME || expandHome("~/.codex", env), "sessions");
 
 /** How a loaded skill's text opens; it is the skill's, not the person's. */
 export const SKILL_BODY = "Base directory for this skill:";
@@ -144,7 +149,36 @@ function globProjects(dir: string): string[] {
     .flatMap((n) => globJsonl(pyJoin(base, n)));
 }
 
-export type Candidate = { path: string; raw: Buffer; project: string };
+export type Candidate = { path: string; raw: Buffer; project: string; codexId?: string };
+
+export function* codexTranscripts(dirs: string[], projects: string[]): Generator<Candidate> {
+  for (const dir of dirs)
+    for (const path of rollouts(dir)) {
+      const raw = rolloutBytes(path);
+      const meta = rolloutInfo(raw);
+      if (!meta || (projects.length && !projects.some((p) => meta.project.includes(p)))) continue;
+      yield { path, raw, project: meta.project, codexId: meta.id };
+    }
+}
+
+/** Yield messages and any agent completion notices, with each harness's
+ * raw wire format confined to the readers. */
+export function* records(c: Candidate) {
+  const text = c.raw.toString("utf8");
+  if (c.codexId !== undefined) {
+    for (const message of codexMessages(text)) yield { message, notes: [] };
+    return;
+  }
+  for (const line of text.split("\n")) {
+    let message: unknown;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      message = null;
+    }
+    yield { message, notes: line.includes(NOTE_END) ? notifications(line) : [] };
+  }
+}
 
 /**
  * Every transcript, one at a time: each `<dir>/<project>/*.jsonl`, sorted per directory,
@@ -334,7 +368,10 @@ export function usageOf(path: string): {
   let start: string | null = null;
   for (const f of [path, ...subagentsOf(path)]) {
     // Python's text mode splits lines at a lone \r too, so this reader does.
-    for (const line of readText(f).split("\n")) {
+    const text = f.endsWith(".zst") ? rolloutBytes(f).toString() : readText(f);
+    if (f === path && /"type"\s*:\s*"session_meta"/.test(text.split("\n", 1)[0] ?? ""))
+      return codexUsage(text);
+    for (const line of text.split("\n")) {
       let d: unknown;
       try {
         d = JSON.parse(line);

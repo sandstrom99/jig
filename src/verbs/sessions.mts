@@ -1,6 +1,6 @@
-// jig sessions — the Claude Code sessions that used a skill or an agent, each tallied.
+// jig sessions — the Claude Code and Codex sessions that used a skill or an agent, each tallied.
 //
-//   jig sessions [--match TEXT… | --agent NAME… | --skill NAME…] [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--count NAME=REGEX]… [--paths | --bars | --json]
+//   jig sessions [--match TEXT… | --agent NAME… | --skill NAME…] [--harness claude|codex|all] [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--count NAME=REGEX]… [--paths | --bars | --json]
 //
 // With no pick it is the first look, before any tool of your own has a marker: every
 // session tallied into one summary, with no row per session, and under it the skills
@@ -26,10 +26,10 @@
 //
 // Each session is one row: its date, wall and active minutes (a gap longer than --idle,
 // 15 by default, is idle), prompts, tool calls, agents spawned, messages sent to them,
-// tool errors, the tokens its subagents reported and the cost Claude Code recorded. A
-// summary of all of them follows. --dir is where the project folders are, by default
-// ~/.claude/projects, and --project keeps the folders whose name holds its text. --since
-// and --until are YYYY-MM-DD, held to the UTC date of a session's first timestamp.
+// tool errors, the tokens its subagents reported and the cost the harness recorded.
+// Both Claude projects and Codex sessions are read by default. --harness selects one.
+// --dir replaces the default roots. --project matches a project slug or working path.
+// --since and --until are YYYY-MM-DD, held to the UTC date of a session's first timestamp.
 //
 // A --mark is tested against "<tool name> <compact JSON of its input>" for every tool
 // call, and its first match starts a phase. A --grep counts hits in the text of user and
@@ -46,7 +46,7 @@ import { fixed, general, median, repr, roundHalfEven, sum } from "../lib/format.
 import { float, lstrip, rstrip } from "../lib/text.mts";
 import {
   type Candidate,
-  NOTE_END,
+  codexTranscripts,
   NOT_PROMPTS,
   SKILL_BODY,
   byCodePoint,
@@ -55,7 +55,8 @@ import {
   expandHome,
   isDict,
   matchNeedles,
-  notifications,
+  records,
+  sessionsDir,
   parseTs,
   projectsDir,
   resultText,
@@ -68,7 +69,7 @@ export const name = "sessions";
 export const summary = "the sessions that used a skill or an agent, tallied";
 export const spec: ArgSpec = {
   bool: ["paths", "bars", "json"],
-  value: ["since", "until", "idle"],
+  value: ["harness", "since", "until", "idle"],
   list: ["dir", "project", "match", "agent", "skill", "mark", "grep", "count"],
 };
 
@@ -170,20 +171,13 @@ export function tally(
     for (const g of counting) grep[g.name]! += hits(g.rx, t);
   };
 
-  for (const line of c.raw.toString("utf8").split("\n")) {
-    if (line.includes(NOTE_END))
-      for (const n of notifications(line)) {
-        // A resumed agent notifies again, and the later count includes the earlier one,
-        // so the largest is the agent's total.
-        const had = notes.get(n.task);
-        if (had === undefined || n.tokens > had.tokens)
-          notes.set(n.task, { tool: n.tool, tokens: n.tokens });
-      }
-    let d: unknown;
-    try {
-      d = JSON.parse(line);
-    } catch {
-      continue;
+  for (const { message: d, notes: completed } of records(c)) {
+    for (const n of completed) {
+      // A resumed agent notifies again, and the later count includes the earlier one,
+      // so the largest is the agent's total.
+      const had = notes.get(n.task);
+      if (had === undefined || n.tokens > had.tokens)
+        notes.set(n.task, { tool: n.tool, tokens: n.tokens });
     }
     if (!isDict(d)) continue;
     const kind = d.type;
@@ -320,7 +314,7 @@ export function tally(
 
   return {
     path: c.path,
-    id: Array.from(c.path.slice(c.path.lastIndexOf("/") + 1))
+    id: Array.from(c.codexId || c.path.slice(c.path.lastIndexOf("/") + 1))
       .slice(0, 8)
       .join(""),
     project: c.project,
@@ -658,24 +652,30 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
   const greps = named(list("grep"), "grep");
   const counts = named(list("count"), "count");
 
-  const dirs =
-    list("dir").length > 0 ? list("dir").map((d) => expandHome(d, env)) : [projectsDir(env)];
+  const harness = opts.harness ?? "all";
+  if (!["claude", "codex", "all"].includes(String(harness)))
+    throw new UsageError("--harness takes claude, codex or all");
+  const roots = list("dir").map((d) => expandHome(d, env));
+  const claude = harness === "codex" ? [] : roots.length ? roots : [projectsDir(env)];
+  const codex = harness === "claude" ? [] : roots.length ? roots : [sessionsDir(env)];
+  const dirs = [...new Set([...claude, ...codex])];
   const bytes = (names: string[]): Buffer[] => names.map((n) => Buffer.from(n, "utf8"));
   const read = look
-    ? transcripts(dirs, list("project"))
+    ? transcripts(claude, list("project"))
     : candidates(
-        dirs,
+        claude,
         list("project"),
         picks.match.flatMap(matchNeedles),
         bytes(picks.agent),
         bytes(picks.skill),
       );
   const sessions: Session[] = [];
-  for (const c of read) {
-    const s = tally(c, picks, marks, greps, counts);
-    if (s && (since === null || s.date >= since) && (until === null || s.date <= until))
-      sessions.push(s);
-  }
+  for (const source of [read, codexTranscripts(codex, list("project"))])
+    for (const c of source) {
+      const s = tally(c, picks, marks, greps, counts);
+      if (s && (since === null || s.date >= since) && (until === null || s.date <= until))
+        sessions.push(s);
+    }
   sessions.sort((a, b) => a.start.getTime() - b.start.getTime());
   // A look that a date or a project emptied found sessions there, so it does not say none.
   const narrowed = since !== null || until !== null || list("project").length > 0;

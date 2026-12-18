@@ -84,6 +84,8 @@ function world(over: Partial<World> = {}, canWrite: string[] = [STATE_DIR]): Wor
     realpath: (p) => (p === LINK ? WANT : files.has(p) || p === INST ? p : null),
     which: (cmd) => (cmd === "jig" ? LINK : cmd === "claude" ? "/usr/bin/claude" : null),
     run: answers(),
+    skills: () => ["retro", "draw"],
+    sameFile: () => true,
     writable: (p) => w.exists(p) && canWrite.includes(p),
     ...over,
   };
@@ -551,4 +553,20 @@ test("without --fix nothing but the readings runs", () => {
 
 test("a positional is a usage error", () => {
   assert.throws(() => run(["extra"], world()), UsageError);
+});
+
+test("Codex checks copies too, respects other installers and never overwrites a conflict", () => {
+  const base = world();
+  const installed = (cmd: string) => (cmd === "codex" ? "/bin/codex" : base.which(cmd));
+  const w = world({ which: installed });
+  assert.equal(row(diagnose(w), "codex").status, "pass");
+  w.sameFile = () => false;
+  w.exists = (p) => p.endsWith("/draw") || base.exists(p);
+  assert.deepEqual(row(diagnose(w), "codex").steps, [
+    ["mkdir", "-p", join(HOME, ".agents", "skills")],
+    ["ln", "-s", join(FOLDER, "skills", "retro"), join(HOME, ".agents", "skills", "retro")],
+  ]);
+  w.linkTarget = (p) => (p.endsWith("/draw") ? "/managed/draw" : base.linkTarget(p));
+  assert.equal(row(diagnose(w), "codex").steps, undefined);
+  assert.match(row(diagnose(w), "codex").message, /existing skill installer/);
 });

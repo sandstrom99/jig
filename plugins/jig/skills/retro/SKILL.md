@@ -62,9 +62,11 @@ Run those first, as written.
 and period, and `jig log <name>` tallies one. A tool may keep a directory per
 run with step timings and verdicts under `$XDG_STATE_HOME/<tool>/`.
 
-**The sessions that used it.** Claude Code keeps transcripts at
-`~/.claude/projects/<working dir, / and . replaced by ->/<id>.jsonl`. Find them
-by content with `jig sessions`, never by date or name. A skill typed as a slash
+**The sessions that used it.** Find them by content with `jig sessions`.
+It looks in both local stores. Use `--harness codex` or `--harness claude`
+to separate them. For Codex, look for a loaded skill with `--skill retro`
+or a typed invocation with `--match '$retro'`. A skill that left no load
+record or explicit invocation cannot be inferred. For Claude Code, a skill typed as a slash
 command leaves `<command-name>/<skill></command-name>` in a user turn, which
 `--match` finds. One the session reached from what the person said leaves only a
 `Skill` tool call, which `--skill <name>` finds by the skill's whole name, a
@@ -133,7 +135,9 @@ step, `'^Bash .*<command>'`. Give the marks in the order the phases are
 expected; the aggregate then gives each phase's share of all active minutes,
 which is usually where the first point comes from.
 
-**Cost.** Tokens by agent kind and dollars per run. `jig sessions` reports
+**Cost.** Tokens by agent kind and dollars per run. A Codex rollout needs
+rates for input, cached reads and output. Separately recorded child runs are
+outside the total unless their paths were included. Say when a count is missing. `jig sessions` reports
 subagent tokens from the completion notices, split by `subagent_type`, and
 the dollar figure Claude Code recorded; the run log may carry its own token
 column. Section 6 says how to price what is left.

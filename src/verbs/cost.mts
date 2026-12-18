@@ -10,6 +10,8 @@
 //   jig cost --rates rates.json --dir ~/.claude/projects/<slug> --match "twice-weekly"
 //   jig sessions --skill jig:retro --paths | xargs jig cost --rates rates.json
 //
+// For Codex use the rollout paths from jig sessions --harness codex --paths.
+// Rates for those models use input, read (cached input) and output.
 // The rates file maps a model id to dollars per million tokens. Rates change, so write
 // it fresh from the current price list each time and keep its date:
 //
@@ -174,7 +176,8 @@ export function price(
       }
       const d: ByKind = {
         input: n.input * rate(r, "input", model),
-        write: (w5 || 0) * rate(r, "write_5m", model) + (w1 || 0) * rate(r, "write_1h", model),
+        write:
+          (w5 ? w5 * rate(r, "write_5m", model) : 0) + (w1 ? w1 * rate(r, "write_1h", model) : 0),
         read: n.read * rate(r, "read", model),
         output: n.output * rate(r, "output", model),
       };
@@ -184,7 +187,12 @@ export function price(
       }
     }
     sessions.push({
-      session: cut(basename(path), -".jsonl".length),
+      session: cut(
+        basename(path)
+          .replace(/\.zst$/, "")
+          .replace(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, ""),
+        -".jsonl".length,
+      ),
       start,
       tokens: toks,
       cost: roundHalfEven(cost, 2),
