@@ -149,9 +149,13 @@ Cost comes from the session transcripts, which record the token usage of
 every model response. Never estimate it from run counts or durations.
 
 1. **Find the transcripts.** Use `jig sessions --paths` with the marker that
-   identifies the runs. Use `--harness codex` or `--harness claude` if needed.
-   Codex rollouts can be passed directly to `jig cost`. Name any separate
-   child rollouts left out. Claude Code keeps its transcripts at
+   identifies the runs. Use `--harness claude`, `--harness codex` or
+   `--harness antigravity` if needed. Codex rollouts and Antigravity
+   transcripts (`~/.gemini/antigravity/brain/<id>/.system_generated/logs/transcript.jsonl`,
+   `~/.gemini/antigravity-cli/brain/…`, or
+   `~/.t3/userdata/providers/antigravity/*/antigravity-acp/brain/…`) can be
+   passed directly to `jig cost`. Name any separate child sessions left out.
+   Claude Code keeps its transcripts at
    `~/.claude/projects/<working dir, / and . replaced by ->/<id>.jsonl`, with
    subagents under `<id>/subagents/`. The desktop app's `local_…` session ids
    are not the file names. Select by content instead: a desktop scheduled run
@@ -159,10 +163,11 @@ every model response. Never estimate it from run counts or durations.
    that task and nothing else. Check that the count of matches equals the
    number of runs before going on.
 2. **Get the rates fresh.** Write `rates.json` from the current price list,
-   using the provider’s pricing page, and note its date. Codex needs input,
-   cached reads and output. Claude also needs 5-minute and 1-hour cache
-   writes. Price all buckets in dollars per million tokens. Rates change between
-   model releases, so never reuse an old file and never price from memory.
+   using the provider’s pricing page, and note its date. Codex and Antigravity
+   need `input`, `read` (cached reads) and `output`. Claude also needs 5-minute
+   and 1-hour cache writes. Price all buckets in dollars per million tokens.
+   Rates change between model releases, so never reuse an old file and never
+   price from memory.
 3. **Run it:**
 
    ```bash

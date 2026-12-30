@@ -570,3 +570,37 @@ test("Codex checks copies too, respects other installers and never overwrites a 
   assert.equal(row(diagnose(w), "codex").steps, undefined);
   assert.match(row(diagnose(w), "codex").message, /existing skill installer/);
 });
+
+test("Antigravity checks skills when agy is on PATH or config dir exists, respecting AGY_CONFIG_DIR", () => {
+  const base = world();
+  const agyDir = join(HOME, ".gemini", "config");
+  const skillsDir = join(agyDir, "skills");
+
+  // Detected via agy on PATH.
+  const viaBin = world({ which: (cmd) => (cmd === "agy" ? "/bin/agy" : base.which(cmd)) });
+  assert.equal(row(diagnose(viaBin), "antigravity").status, "pass");
+  viaBin.sameFile = () => false;
+  viaBin.exists = (p) => p.endsWith("/draw") || base.exists(p);
+  assert.deepEqual(row(diagnose(viaBin), "antigravity").steps, [
+    ["mkdir", "-p", skillsDir],
+    ["ln", "-s", join(FOLDER, "skills", "retro"), join(skillsDir, "retro")],
+  ]);
+  viaBin.linkTarget = (p) => (p.endsWith("/draw") ? "/managed/draw" : base.linkTarget(p));
+  assert.equal(row(diagnose(viaBin), "antigravity").steps, undefined);
+  assert.match(row(diagnose(viaBin), "antigravity").message, /existing skill installer/);
+
+  // Detected via existing config dir even without agy on PATH, honoring AGY_CONFIG_DIR.
+  const custom = join(HOME, "custom-agy-config");
+  const viaDir = world({
+    env: { ...base.env, AGY_CONFIG_DIR: custom },
+    exists: (p) => p === custom || base.exists(p),
+    sameFile: () => false,
+  });
+  const r = row(diagnose(viaDir), "antigravity");
+  assert.equal(r.status, "warn");
+  assert.deepEqual(r.steps, [
+    ["mkdir", "-p", join(custom, "skills")],
+    ["ln", "-s", join(FOLDER, "skills", "retro"), join(custom, "skills", "retro")],
+    ["ln", "-s", join(FOLDER, "skills", "draw"), join(custom, "skills", "draw")],
+  ]);
+});

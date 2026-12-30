@@ -2,7 +2,7 @@
 
 Tools about coding agents: run them, record what they did, measure it, improve them,
 and ship the skills that drive them to every machine. One command, `jig`,
-with verbs. One set of skills for Claude Code and Codex. Nothing built, and
+with verbs. One set of skills for Claude Code, Codex and Antigravity. Nothing built, and
 nothing installed beyond a clone.
 
 Every decision below is a decision, not a sketch, and its reason sits beside it. §3 is
@@ -62,7 +62,7 @@ naming a skill: the skills are reached by what the person says, in their own wor
 | Surface | One command, `jig <verb>`, in the shape of the CLI §12 names. A verb is one file under `src/verbs/`, its leading comment is its `--help`, every read verb takes `--json`, the answer goes to stdout and everything else to stderr, exit 0, 1 for a failure, 2 for wrong arguments |
 | Package | One package, not a workspace. A workspace earns its place when one package imports what another generates, a CLI its backend's API; nothing here has a second package |
 | Shipping | A clone at `~/.local/share/jig`, kept at `main` and never worked in, is the install. `bin/jig` is linked into `~/.local/bin`. The plugin ships from `plugins/jig/` and the repository root is its marketplace. A machine gets every tool with the clone and `jig doctor --fix`, which runs the link and the two plugin commands; they can also be typed by hand, or run by whatever sets that machine up (§7) |
-| Harness | The verbs share a tally. `src/lib/transcripts.mts` reads Claude Code and dispatches Codex rollouts to `src/lib/codex.mts`. `src/lib/codex-eval.mts` maps standalone Codex roles and exec events to the same evaluation jobs. |
+| Harness | The verbs share a tally. `src/lib/transcripts.mts` reads Claude Code and dispatches Codex rollouts to `src/lib/codex.mts` and Antigravity transcripts to `src/lib/antigravity.mts`. `src/lib/codex-eval.mts` maps standalone Codex roles and exec events, and `src/lib/antigravity-eval.mts` maps Antigravity Markdown roles and `agy` stream-json events, to the same evaluation jobs. |
 | Records | Under `$XDG_STATE_HOME/jig`, or `~/.local/state/jig`. A run log is a TSV whose header the verb owns: a skill names the columns it fills, the verb writes the row, and a column the log does not know is an error, not a ragged row. Never inside a checkout (§5) |
 | Visuals | One verb, `jig draw <kind>`, is the agent's text UI: bars and trees, then whatever a report turns out to need, a table, a list. A kind is a few dozen lines in that one file, never a verb or a file of its own, available to any tool that benefits and required by none. The `draw` skill says what the verb takes and gives, and stops there. jig ships the ability and the one idea under it, print the data plainly and let something else draw it, since the same lines then feed an agent, a pipe and a picture. Which picture fits a point, how many, and where one goes in a pull request or a reply are a person's taste and live in that person's own rules: `start` asks what a tool shows and has no view on how, and `audit` holds no tool to a way of drawing |
 | Guide | jig is also how a tool starts. The `start` skill turns "we should build a tool for this" into a one-screen plan along the ladder, and the `audit` skill holds an existing tool to the same rules and names three edits. Both are reached by what the person says, never by a slash form: every skill the plugin ships that an agent should take unasked is open to model invocation and carries the person's own phrasings in its description. Whether it fires on them is measured, the ladder's third rung, before a description changes and before one is tuned: each skill has saved phrases that should reach it and near-misses that should not, `claude plugin eval` runs them against the checkout's plugin, and `jig fires` counts the result per skill (§3, *Whether a skill fires*). Once reached, `start` reads what the request and the repository already say before it asks anything, says back what it found and asks only for what neither holds: a question the session could have answered itself is work handed back to the person who ordered the tool |
@@ -152,21 +152,34 @@ is an interval that spans zero on accuracy beside one that does not on cost.
 
 ### The two jobs the eval knows
 
-A Markdown agent selects the Claude runner described below. A TOML role
+A Claude Markdown agent selects the Claude runner described below. An Antigravity
+Markdown agent (detected by Antigravity frontmatter keys such as `subagent`,
+`mainAgent` or `commandExecutionPolicy`, or native tool names such as `read_file`
+or `run_command`) selects `agy` in stream-json sandbox mode: the role is staged
+into `.agents/agents/<variant>.md` with `mainAgent: true`, passed with `--agent`,
+`--sandbox`, `--mode` (`default` for `where`, `accept-edits` for `review`) and
+`--settings`, and removed before scoring (restoring any pre-existing `.agents/`
+files). A TOML role
 selects `codex exec`. Accept the standalone string fields documented in the
 README and reject unknown settings to keep comparisons reproducible. The
 prompt goes into developer instructions and the case goes on stdin. Each
 case uses an ephemeral session without user config, hooks or subagents.
 Search uses the read-only sandbox. Review uses workspace write inside the
-prepared checkout. Keep the raw event stream. The scorer reads completed commands, file edits
-and the final answer. Missing cost, peak and turn data show as dashes.
-Claude tool permissions and additional roles have no equivalent in this
-runner. Skill firing experiments still use Claude's plugin runner.
+prepared checkout. Keep the raw event stream. The scorer reads completed commands, file edits,
+subagents and the final answer. Missing cost, peak and turn data show as dashes.
+Claude tool permissions and additional roles have no equivalent in the Codex or
+Antigravity runners. Skill firing experiments still use Claude's plugin runner.
 
-Session reports read both local stores by default. Codex roles and commands
-map to the same Agent and Bash probes used for phase marks. For usage, prefer
-response ids over repeated cumulative snapshots. Cached input is a subset of
-input and reasoning is part of output. Only price the rollout files supplied.
+Session reports read all three local stores by default (Claude Code projects, Codex
+sessions, and Antigravity brain directories under `~/.gemini/antigravity/brain`,
+`~/.gemini/antigravity-cli/brain`, T3 Code's provider data, or `AGY_DATA_DIR`).
+Codex and Antigravity tools, subagents and skill reads map to the same Agent, Bash,
+SendMessage and Skill probes used for phase marks and counts. For Codex usage,
+prefer response ids over repeated cumulative snapshots; cached input is a subset of
+input and reasoning is part of output. For Antigravity usage, `input_tokens`
+already excludes `cache_read_tokens`. Child subagent sessions are excluded via
+sibling `conversation_summaries.db` metadata (or absent user input when no DB row
+exists). Only price the files supplied.
 
 `jig eval` measures an agent file at a job, and it knows two: `where`, saying where in the
 code a change would be made, and `review`, catching a fault planted in a change. Both are
@@ -183,10 +196,11 @@ holds or a person can plant in it. The original design from 2026-12-07 opened th
   which files are no answer (`--exclude`). No settings file holds them (§11): a flag is
   said where the call is, and a variant's task and tools are kept beside its runs, so a
   second `run` under the same name with another task is refused.
-- **One judge reads every variant.** A reviewer chosen by file extension must
-  never choose its own judge. `review score --judge claude:MODEL` runs Claude
-  without tools. `--judge codex:MODEL` runs read-only Codex with the shell
-  disabled. Both receive the same question for the same evidence. Each
+- **One judge reads every variant.** A reviewer chosen by file extension or
+  frontmatter must never choose its own judge. `review score --judge claude:MODEL`
+  runs Claude without tools. `--judge codex:MODEL` runs read-only Codex with the
+  shell disabled. `--judge agy:MODEL` runs `agy` in strict tool-denied stream-json
+  mode with `--json-schema`. All three receive the same question for the same evidence. Each
   `.judge.json` stores the CLI and model, a SHA-256 digest and the answer.
   The digest covers that judge, the full report, the planted fault and the
   exact question, so changing the rubric invalidates the verdict. The answer
@@ -437,12 +451,12 @@ the header is complete, and `--json` the line under the table states once.
 | `jig log <name> schema [--columns]` | the log's columns; with `--columns`, declare or extend them, append-only | the log | the header |
 | `jig log <name> import <file>` | bring an existing TSV in, padding rows written under an older, shorter header | a file | the log |
 | `jig log` | every log, with its row count and period | the state directory | nothing |
-| `jig sessions [--harness] [--match] [--agent] [--skill] [--mark] [--grep] [--count] [--since] [--until] [--idle]` | Claude Code and Codex sessions whose user turns match, that spawned an agent kind or that called a skill, with active minutes by phase, tool errors, redos, tokens by subagent kind, the cost the harness recorded and, with `--count`, how often the tool calls a pattern matches were made, the use signal of §3; `--paths` for the files, `--bars` for the panels `jig draw bars` draws. With no pick it is the first look, for someone whose tools have no marker yet: every session as one summary with no row per session, then the skills called and the slash commands typed, each with the sessions it appears in, which are the names to pick by next | the harness's transcripts | nothing |
+| `jig sessions [--harness] [--match] [--agent] [--skill] [--mark] [--grep] [--count] [--since] [--until] [--idle]` | Claude Code, Codex and Antigravity sessions whose user turns match, that spawned an agent kind or that called a skill, with active minutes by phase, tool errors, redos, tokens by subagent kind, the cost the harness recorded and, with `--count`, how often the tool calls a pattern matches were made, the use signal of §3; `--paths` for the files, `--bars` for the panels `jig draw bars` draws. With no pick it is the first look, for someone whose tools have no marker yet: every session as one summary with no row per session, then the skills called and the slash commands typed, each with the sessions it appears in, which are the names to pick by next | the harness's transcripts | nothing |
 | `jig cost <transcript…> [--rates]` | what sessions cost at list price, from their token counts | transcripts, a rates file | nothing |
 | `jig sections <file>` | words per section of a skill or an agent file, to set what the text spends against what runs exercise | a Markdown file | nothing |
 | `jig draw bars [--width N] [--per UNITS]` | text bars from panels on stdin, the first kind of the agent's text UI; the scale goes to stderr | stdin | nothing |
 | `jig draw tree [--diff]` | a call, file or component tree from indented lines on stdin, two spaces a level and the comments in one column; `--diff` keeps a diff marker in the first column | stdin | nothing |
-| `jig eval where \| review cases \| run \| score \| clean [--judge CLI:MODEL]` | measure an agent file at one of two jobs, variant against variant, on a repository's merged changes: `where` a change would be made, against the files and lines the merge changed, and `review`, by whether a planted fault is caught (§3, *The two jobs the eval knows*) | a repository, `gh`, `claude -p` or `codex exec` | the eval's state directory |
+| `jig eval where \| review cases \| run \| score \| clean [--judge CLI:MODEL]` | measure an agent file at one of two jobs, variant against variant, on a repository's merged changes: `where` a change would be made, against the files and lines the merge changed, and `review`, by whether a planted fault is caught (§3, *The two jobs the eval knows*) | a repository, `gh`, `claude -p`, `codex exec` or `agy` | the eval's state directory |
 | `jig loc [--repo DIR] [--map FILE] [--area NAME] [--path PREFIX] [--files AREA]` | lines of code in a tracked tree, by area and by language, as the panels `jig draw bars` draws: generated code left out, vendored code counted apart, tests counted in each area, `--files` for the lines per file of one area; the size signal of §3, for the audit's reading of a tool's shape. Areas come from a map on the machine, `~/.config/jig/loc/<repo>.json`, never from the repository | a repository, `cloc` | nothing |
 | `jig fires <result> [--baseline RESULT] [--rows]` | how often each skill fired when it should and when it should not, counted per skill from a plugin's fire cases (§3); `--baseline` for the paired difference against another result with its interval, `--rows` for the rows of the `fires` log | a result of `claude plugin eval` | nothing |
 | `jig compare --before N… --after N… [--paired]` | whether a number moved between two sets from any measure: how much, with its 95% interval, `moved`, `noise` or `too few`, and how many more runs would tell (§3, *Whether a number moved*). Two files, or `-` for stdin, in place of the flags; `--paired` when each number has a partner in the other set | two sets of numbers | nothing |
@@ -567,6 +581,8 @@ src/
     transcripts.mts          Claude records and session discovery
     codex.mts                Codex rollout discovery, messages and usage
     codex-eval.mts           standalone roles and Codex exec events
+    antigravity.mts          Antigravity transcript discovery, messages and usage
+    antigravity-eval.mts     Antigravity Markdown roles and agy stream-json events
     stats.mts                the comparator: two sets of numbers in, the difference, its interval, a verdict and the runs still needed out; `compare`, `log`, `eval` and `fires` print from it
   verbs/
     index.mts                VERBS, the registry main.mts dispatches on, and header(name)
@@ -589,11 +605,13 @@ and its own configuration is where it says which.
 
 ## 7. Shipping
 
-The plugin's five skill directories are also Codex user skills. With Codex
-on PATH, doctor compares each SKILL.md to the install and offers to link
-missing directories. Existing files, broken links and skills managed by
-another installer stay with their owner. A standalone link follows a pull directly.
-A managed copy refreshes on its installer's next apply.
+The plugin's five skill directories are also Codex and Antigravity user skills.
+With Codex on PATH, doctor compares each SKILL.md under `~/.agents/skills` to the
+install and offers to link missing directories. With `agy` on PATH or
+`~/.gemini/config` (or `$AGY_CONFIG_DIR`) present, doctor does the same under
+`~/.gemini/config/skills` (or `$AGY_CONFIG_DIR/skills`). Existing files, broken
+links and skills managed by another installer stay with their owner. A standalone
+link follows a pull directly. A managed copy refreshes on its installer's next apply.
 
 | Question | Answer |
 |---|---|

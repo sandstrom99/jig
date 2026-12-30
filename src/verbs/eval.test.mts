@@ -768,6 +768,36 @@ else {
 }
 `,
   );
+  script(
+    "agy",
+    `
+const argv = process.argv.slice(2);
+const raw = fs.readFileSync(0, "utf8").trim();
+const msg = JSON.parse(raw);
+const task = msg.message?.content ?? "";
+const agentIdx = argv.indexOf("--agent");
+const stagedPath = agentIdx >= 0 ? process.cwd() + "/.agents/agents/" + argv[agentIdx + 1] + ".md" : null;
+const staged = stagedPath && fs.existsSync(stagedPath) ? fs.readFileSync(stagedPath, "utf8") : null;
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cwd: process.cwd(), argv, task, staged }) + "\\n");
+if (argv.includes("--json-schema")) {
+  if (process.env.FAKE_AGY_FALLBACK) {
+    console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", response: process.env.FAKE_ANSWER ?? '{"match":1}' } }));
+  } else {
+    const parsed = process.env.FAKE_ANSWER ? JSON.parse(process.env.FAKE_ANSWER) : { match: 1 };
+    console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", structured_output: parsed, response: JSON.stringify(parsed) } }));
+  }
+} else {
+  const isReview = argv.includes("accept-edits");
+  const text = isReview ? "## Findings\\n1. \`a.txt:2\` (callers) typo" : "## Pointers\\na.txt:2";
+  console.log(JSON.stringify({ event: "step_update", step_update: { step_index: 0, state: "DONE", step_type: "tool", tool_name: "run_command", tool_info: { name: "run_command", parameters: { CommandLine: "cat a.txt" } } } }));
+  if (isReview) {
+    console.log(JSON.stringify({ event: "step_update", step_update: { step_index: 1, state: "DONE", step_type: "tool", tool_name: "edit_file", tool_info: { name: "edit_file", parameters: { Path: "a.txt" } }, usage: { input_tokens: 2000, cache_read_tokens: 40000 } } }));
+    console.log(JSON.stringify({ event: "step_update", step_update: { step_index: 2, state: "DONE", step_type: "subagent", subagent_info: { subagents: [{ type_name: "explorer" }] } } }));
+  }
+  console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", response: text, num_turns: 3 } }));
+}
+`,
+  );
   script("gh", `process.stdout.write(process.env.FAKE_PRS || "[]");\n`);
   return bin;
 }
@@ -1686,4 +1716,120 @@ test("Codex roles use exec for both jobs and the review judge, preserving the ra
   assert.ok(calls(env)[2]!.argv.includes("features.shell_tool=false"));
   writeFileSync(role, 'sandbox_mode = "read-only"');
   assert.throws(() => agentOf(role, "role"), /Codex role field/);
+});
+
+test("Antigravity Markdown roles stage and clean up .agents/, run both jobs, and support agy judge", async () => {
+  const { root, repo, state, env } = world();
+  env.FAKE_PRS = JSON.stringify([
+    {
+      number: 5,
+      title: "fix(b): correct the typo",
+      body: "Fix it.",
+      mergeCommit: { oid: head(repo) },
+    },
+    {
+      number: 6,
+      title: "fix(b): second change",
+      body: "Fix again.",
+      mergeCommit: { oid: head(repo) },
+    },
+  ]);
+  const role = join(root, "agy-scout.md");
+  writeFileSync(
+    role,
+    "---\nname: scout\ndescription: Search code\nsubagent: true\nmainAgent: false\ntools: [read_file, run_command]\nmodel: gemini-neon\neffort: high\n---\nFind files.\n",
+  );
+  await jig(["where", "cases", "--repo", repo], env);
+  await assert.rejects(
+    run(["where", "run", "--repo", repo, role, "--allow", "Edit"], env),
+    /Claude-specific/,
+  );
+
+  // Preserve pre-existing files inside .agents/ during staging and cleanup.
+  const keepFile = join(state, "wt", "6", ".agents", "rules", "keep.md");
+  await jig(["where", "run", "--repo", repo, role, "--name", "agy1", "--drift", "1"], env);
+  assert.equal(existsSync(join(state, "wt", "5", ".agents")), false, "staged .agents/ removed");
+  assert.equal(existsSync(join(state, "wt", "6", ".agents")), false, "staged .agents/ removed");
+  mkdirSync(dirname(keepFile), { recursive: true });
+  writeFileSync(keepFile, "keep\n");
+  await jig(["where", "run", "--repo", repo, role, "--name", "agy1", "--drift", "1"], env);
+  const whereCalls = calls(env) as {
+    cwd: string;
+    argv: string[];
+    task?: string;
+    staged?: string;
+  }[];
+  assert.equal(whereCalls.length, 3, "two where cases plus one drift, none repeated");
+  assert.ok(whereCalls[0]!.argv.includes("--sandbox"));
+  assert.ok(whereCalls[0]!.argv.includes("default"));
+  assert.ok(whereCalls[0]!.argv.includes("--agent"));
+  assert.ok(whereCalls[0]!.argv.includes("agy1"));
+  assert.match(whereCalls[0]!.staged!, /mainAgent: true/);
+  const driftCall = whereCalls.find((c) => c.argv.includes("--add-dir"));
+  assert.ok(driftCall, "drift passes --add-dir for the target checkout");
+  await jig(["where", "run", "--repo", repo, role, "--name", "agy2"], env);
+  assert.equal(readFileSync(keepFile, "utf8"), "keep\n", "pre-existing .agents/ files preserved");
+  assert.equal(
+    existsSync(join(state, "wt", "6", ".agents", "agents")),
+    false,
+    "empty staged agents/ dir removed while keeping pre-existing .agents/",
+  );
+
+  const whereFile = join(state, "runs", "agy1", "where-5.jsonl");
+  assert.match(readFileSync(whereFile, "utf8"), /"event":"result"/);
+  assert.equal(load(whereFile).text, "## Pointers\na.txt:2");
+  assert.equal(load(whereFile).tools[0]?.name, "Bash");
+  const whereScore = (await jig(["where", "score", "--repo", repo], env)).out;
+  assert.match(whereScore[1]!, /^agy1\s+2\s+.*-\s*$/);
+
+  const plants = join(state, "reviewer", "plants");
+  mkdirSync(plants, { recursive: true });
+  writeFileSync(
+    join(plants, "p1.json"),
+    JSON.stringify({
+      id: "p1",
+      pr: 5,
+      merge: head(repo),
+      kind: "callers",
+      outcome: "Fix it.",
+      fault: { file: "a.txt", line: 2, desc: "a typo" },
+    }),
+  );
+  writeFileSync(
+    join(plants, "p1.patch"),
+    "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n a 1\n-a two\n+a too\n a 3\n",
+  );
+  await jig(["review", "run", "--repo", repo, role, "--name", "agy1"], env);
+  assert.equal(
+    existsSync(join(state, "reviewer", "wt", "agy1", "p1", ".agents")),
+    false,
+    "review checkout cleaned up before scoring",
+  );
+  const { out, err } = await jig(
+    ["review", "score", "--repo", repo, "--judge", "agy:gemini-neon"],
+    env,
+  );
+  assert.equal(err[0], "· judge: agy:gemini-neon");
+  // found 1.00, agents 1.0, peak k 42, turns 3, cost -
+  assert.match(out[1]!, /^agy1\s+1\s+1\.00\s+0\.00\s+1\.00\s+0\.0\s+1\.0\s+42\s+3\s+.*-\s*$/);
+
+  // Verify agy judge fallback to response JSON when structured_output is absent.
+  const { out: out2 } = await jig(
+    ["review", "score", "--repo", repo, "--judge", "agy:gemini-fallback"],
+    { ...env, FAKE_AGY_FALLBACK: "1" },
+  );
+  assert.match(out2[1]!, /^agy1\s+1\s+1\.00/);
+  const judgeCall = calls(env).at(-1)!;
+  assert.ok(judgeCall.argv.includes("--json-schema"));
+  assert.ok(judgeCall.argv.includes("gemini-fallback"));
+
+  // Malformed agy judge output must fail without overwriting valid cache.
+  await assert.rejects(
+    jig(["review", "score", "--repo", repo, "--judge", "agy:gemini-bad"], {
+      ...env,
+      FAKE_AGY_FALLBACK: "1",
+      FAKE_ANSWER: "not-json",
+    }),
+    /integer from 0 to 1/,
+  );
 });

@@ -63,18 +63,22 @@ and period, and `jig log <name>` tallies one. A tool may keep a directory per
 run with step timings and verdicts under `$XDG_STATE_HOME/<tool>/`.
 
 **The sessions that used it.** Find them by content with `jig sessions`.
-It looks in both local stores. Use `--harness codex` or `--harness claude`
-to separate them. For Codex, look for a loaded skill with `--skill retro`
-or a typed invocation with `--match '$retro'`. A skill that left no load
-record or explicit invocation cannot be inferred. For Claude Code, a skill typed as a slash
-command leaves `<command-name>/<skill></command-name>` in a user turn, which
-`--match` finds. One the session reached from what the person said leaves only a
-`Skill` tool call, which `--skill <name>` finds by the skill's whole name, a
-plugin's with its plugin first (`jig:retro`), and the two flags together find
-either. An agent spawn leaves an `Agent` tool call with its `subagent_type`,
-which `--agent <kind>` finds. The verb reads only user turns for `--match`, so
-a session that merely grepped for the marker does not count. Below, `<pick>`
-stands for the flags that found them.
+It looks in all three local stores (Claude Code, Codex and Antigravity). Use
+`--harness claude`, `--harness codex` or `--harness antigravity` to separate
+them. For Codex, look for a loaded skill with `--skill retro` or a typed
+invocation with `--match '$retro'`. A skill that left no load record or
+explicit invocation cannot be inferred. For Antigravity, `--skill <name>` finds
+skills loaded by reading `SKILL.md`, `--agent <kind>` finds `invoke_subagent`
+and delegated tasks, and `--match` matches the user's request text (with harness
+wrappers stripped). For Claude Code, a skill typed as a slash command leaves
+`<command-name>/<skill></command-name>` in a user turn, which `--match` finds.
+One the session reached from what the person said leaves only a `Skill` tool
+call, which `--skill <name>` finds by the skill's whole name, a plugin's with
+its plugin first (`jig:retro`), and the two flags together find either. An agent
+spawn leaves an `Agent` tool call with its `subagent_type`, which `--agent
+<kind>` finds. The verb reads only user turns for `--match`, so a session that
+merely grepped for the marker does not count. Below, `<pick>` stands for the
+flags that found them.
 
 **What the last look proposed.** A retro or an audit leaves each edit it
 proposes as rows of the `edits` log: the edit, the number it was to move, and
@@ -135,9 +139,10 @@ step, `'^Bash .*<command>'`. Give the marks in the order the phases are
 expected; the aggregate then gives each phase's share of all active minutes,
 which is usually where the first point comes from.
 
-**Cost.** Tokens by agent kind and dollars per run. A Codex rollout needs
-rates for input, cached reads and output. Separately recorded child runs are
-outside the total unless their paths were included. Say when a count is missing. `jig sessions` reports
+**Cost.** Tokens by agent kind and dollars per run. Codex rollouts and
+Antigravity transcripts need rates for `input`, `read` (cached reads) and
+`output`. Separately recorded child runs are outside the total unless their
+paths were included. Say when a count is missing. `jig sessions` reports
 subagent tokens from the completion notices, split by `subagent_type`, and
 the dollar figure Claude Code recorded; the run log may carry its own token
 column. Section 6 says how to price what is left.

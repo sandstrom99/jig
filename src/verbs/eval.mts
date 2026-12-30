@@ -10,12 +10,16 @@
 //
 // Two jobs an agent can be given, each measured variant against variant on the same
 // cases: `where`, saying where in the code a change would be made, and `review`, catching
-// a fault planted in a change. Markdown roles run with Claude Code, standalone .toml
-// roles with Codex. Codex roles use one double-quoted string per field (name,
-// description, developer_instructions and optional model, model_reasoning_effort).
-// Codex runs use ephemeral exec, read-only for where, workspace-write for review,
-// without user config or hooks. Tool lists, --allow and --with-agent are
-// Claude-specific. Unreported metrics print as dashes.
+// a fault planted in a change. Claude Markdown roles run with Claude Code, Antigravity
+// Markdown roles (detected by Antigravity frontmatter keys such as subagent, mainAgent or
+// commandExecutionPolicy, or native tool names like read_file or run_command) run with
+// `agy`, and standalone .toml roles run with Codex. Codex roles use one double-quoted
+// string per field (name, description, developer_instructions and optional model,
+// model_reasoning_effort). Codex runs use ephemeral exec, read-only for where,
+// workspace-write for review, without user config or hooks. Antigravity runs stage the
+// role under `.agents/agents/<variant>.md` in the checkout, run `agy` in stream-json
+// sandbox mode, and remove the staged file before scoring. Tool lists for Claude, --allow
+// and --with-agent are Claude-specific. Unreported metrics print as dashes.
 // Any that does one of the jobs can be measured, and two versions of it are two
 // variants. The numbers compare variants; none is a score to read on its own.
 //
@@ -98,14 +102,15 @@
 // --allow adds one. --with-agent adds an agent a variant may send, and --only picks
 // plants by id.
 //
-// Choose one judge for every variant with --judge claude:MODEL or --judge codex:MODEL.
+// Choose one judge for every variant with --judge claude:MODEL, --judge codex:MODEL or
+// --judge agy:MODEL.
 // This sends uncached findings and the planted fault description to that judge
 // and can cost money. A model alias like sonnet can change. Pin a model version
 // to reproduce a comparison.
 //
 //   jig eval review score --repo . --judge claude:sonnet
 //
-// Both judges read the question on stdin in an empty directory with hooks disabled.
+// All judges read the question on stdin in an empty directory with tools disabled.
 // Without --judge, score works offline. Every verdict must be current and from the
 // same judge. Each .judge.json beside a run binds the answer to the judge, report,
 // fault and exact question. Old match-only files need one explicit rescore.
@@ -148,11 +153,24 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import {
+  AGY_CARRIED,
+  type AgyAgent,
+  agyAgentMarkdown,
+  agyArgs,
+  agyEvents,
+  agyInput,
+  agyJudgeMatch,
+  agyRole,
+  isAntigravityFrontmatter,
+  parseTools,
+} from "../lib/antigravity-eval.mts";
 import {
   type ArgSpec,
   type ArgValue,
@@ -282,19 +300,22 @@ export type Plant = {
   patch: string;
 };
 export type Agent = {
-  harness?: "codex";
+  harness?: "codex" | "antigravity";
   description: string;
   prompt: string;
   tools?: string[];
   model?: string;
   effort?: string;
   maxTurns?: number;
+  subagent?: boolean;
+  mainAgent?: boolean;
+  commandExecutionPolicy?: string;
 };
 /** What a variant's sessions are handed and may call beyond the job's own list, kept beside its runs. */
 export type Asked = { task: string; allow: string[] };
 export type ToolUse = { type?: string; name?: string; input?: Record<string, unknown> };
 export type Result = {
-  harness?: "codex";
+  harness?: "codex" | "antigravity";
   type?: string;
   subtype?: string | null;
   result?: string | null;
@@ -550,22 +571,22 @@ function frontmatter(path: string): { meta: Map<string, string>; body: string } 
 const CARRIED = ["name", "color", "description", "tools", "model", "effort", "maxTurns"];
 
 /** The frontmatter keys of an agent file that no session of this eval is handed. */
-export const leftOut = (path: string): string[] =>
-  [...frontmatter(path).meta.keys()].filter((k) => !CARRIED.includes(k));
+export const leftOut = (path: string): string[] => {
+  const { meta } = frontmatter(path);
+  const carried = isAntigravityFrontmatter(meta) ? AGY_CARRIED : CARRIED;
+  return [...meta.keys()].filter((k) => !carried.includes(k));
+};
 
 /**
- * An agent .md file as the JSON --agents takes. No `tools` line leaves the key out, and
- * the session has every tool the job allows, as an agent with none has every tool.
+ * An agent .md file as the JSON --agents takes, or an Antigravity or Codex role. No `tools`
+ * line on a Claude agent leaves the key out, and the session has every tool the job allows.
  */
 export function agentOf(path: string, name: string): Agent {
   if (path.endsWith(".toml")) return codexRole(readText(path), path);
   const { meta, body } = frontmatter(path);
+  if (isAntigravityFrontmatter(meta)) return agyRole(meta, body, name, path);
   const agent: Agent = { description: meta.get("description") ?? name, prompt: strip(body) };
-  const tools = (meta.get("tools") ?? "")
-    .replace(/^\[(.*)\]$/, "$1")
-    .split(",")
-    .map((t) => unquoted(strip(t)))
-    .filter(Boolean);
+  const tools = parseTools(meta.get("tools"));
   if (tools.length > 0) agent.tools = tools;
   const model = meta.get("model");
   const effort = meta.get("effort");
@@ -649,7 +670,61 @@ export const whereQuestion = (c: Case | CaseFile): string =>
 
 /** A finished run: its stream holds a result, so it is not asked again. */
 const finished = (out: string): boolean =>
-  existsSync(out) && /"type"\s*:\s*"(?:result|turn\.completed)"/.test(readFileSync(out, "utf8"));
+  existsSync(out) &&
+  /(?:"type"\s*:\s*"(?:result|turn\.completed)"|"event"\s*:\s*"result")/.test(
+    readFileSync(out, "utf8"),
+  );
+
+// Refcount staged agent files and checkout dirs so concurrent pool jobs sharing a checkout
+// (e.g. `where` and `--drift` or two variants on the same case) never race on cleanup.
+const stagedFiles = new Map<string, { count: number; prev: Buffer | null }>();
+const stagedDirs = new Map<string, number>();
+
+/** Stage `.agents/agents/<variant>.md` for one `agy` run, restoring or removing it afterwards. */
+async function withStagedAgyAgent<T>(
+  cwd: string,
+  variant: string,
+  agent: AgyAgent,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const dotAgents = join(cwd, ".agents");
+  const agentsDir = join(dotAgents, "agents");
+  const file = join(agentsDir, `${variant}.md`);
+  const existing = stagedFiles.get(file);
+  if (existing) {
+    existing.count += 1;
+  } else {
+    const prev = isFile(file) ? readFileSync(file) : null;
+    mkdirSync(agentsDir, { recursive: true });
+    writeFileSync(file, agyAgentMarkdown(variant, agent));
+    stagedFiles.set(file, { count: 1, prev });
+  }
+  stagedDirs.set(cwd, (stagedDirs.get(cwd) ?? 0) + 1);
+  try {
+    return await fn();
+  } finally {
+    const entry = stagedFiles.get(file)!;
+    entry.count -= 1;
+    if (entry.count === 0) {
+      stagedFiles.delete(file);
+      if (entry.prev !== null) writeFileSync(file, entry.prev);
+      else rmSync(file, { force: true });
+    }
+    const dirCount = (stagedDirs.get(cwd) ?? 1) - 1;
+    if (dirCount === 0) {
+      stagedDirs.delete(cwd);
+      for (const dir of [agentsDir, dotAgents]) {
+        try {
+          rmdirSync(dir);
+        } catch {
+          // Keep directories holding pre-existing repo files.
+        }
+      }
+    } else {
+      stagedDirs.set(cwd, dirCount);
+    }
+  }
+}
 
 /**
  * One headless session, its JSONL in `<out>.jsonl`, its stderr in `.err`, and its
@@ -658,6 +733,7 @@ const finished = (out: string): boolean =>
  * the scripts' `subprocess.run` returned a negative status there rather than raising.
  */
 async function session(
+  cli: "claude" | "codex" | "agy",
   args: string[],
   out: string,
   cwd: string,
@@ -666,7 +742,7 @@ async function session(
   input?: string,
 ): Promise<void> {
   const t0 = Date.now();
-  const r = await runAsync(input === undefined ? "claude" : "codex", args, {
+  const r = await runAsync(cli, args, {
     input,
     cwd,
     env,
@@ -675,8 +751,10 @@ async function session(
     timeoutMs,
   });
   if (r.status === null && r.signal === null) throw new Error(`${out}: ${r.stderr}`);
-  if (input !== undefined && (r.status !== 0 || !finished(out)))
-    throw new Error(`Codex run failed: see ${out} and its .err file`);
+  if (cli !== "claude" && (r.status !== 0 || !finished(out)))
+    throw new Error(
+      `${cli === "codex" ? "Codex" : "Antigravity"} run failed: see ${out} and its .err file`,
+    );
   if (r.signal !== null) warn(`${basename(dirname(out))} ${basename(out, ".jsonl")}: ${r.stderr}`);
   writeFileSync(`${out.slice(0, -6)}.time`, fixed((Date.now() - t0) / 1000, 1));
 }
@@ -697,6 +775,7 @@ export async function runOne(
   const root = checkout(state, c, env);
   if (agent.harness === "codex")
     return session(
+      "codex",
       execArgs("where", agent),
       out,
       cwd,
@@ -704,6 +783,13 @@ export async function runOne(
       env,
       fill(asked.task, { root, question }),
     );
+  if (agent.harness === "antigravity") {
+    const task = fill(asked.task, { root, question });
+    const addDir = cwd !== root ? root : undefined;
+    return withStagedAgyAgent(cwd, name, agent as AgyAgent, () =>
+      session("agy", agyArgs("where", agent, name, addDir), out, cwd, 900_000, env, agyInput(task)),
+    );
+  }
   const args = [
     "-p",
     fill(asked.task, { root, question }),
@@ -725,7 +811,7 @@ export async function runOne(
     ...asked.allow,
     ...modelFlags(agent),
   ];
-  await session(args, out, cwd, 900_000, env);
+  await session("claude", args, out, cwd, 900_000, env);
 }
 
 /** A variant's name: the one given in its place, else the agent file's name less its extension. */
@@ -760,10 +846,12 @@ type Job = {
 function warnLeftOut(paths: string[]): void {
   for (const path of paths) {
     if (path.endsWith(".toml")) continue;
-    const keys = leftOut(path);
+    const { meta } = frontmatter(path);
+    const agy = isAntigravityFrontmatter(meta);
+    const keys = [...meta.keys()].filter((k) => !(agy ? AGY_CARRIED : CARRIED).includes(k));
     if (keys.length > 0)
       warn(
-        `${basename(path)}: ${keys.map((k) => `\`${k}\``).join(", ")} in its frontmatter ${keys.length > 1 ? "are" : "is"} not handed to a session, which gets description, tools, model, effort and maxTurns`,
+        `${basename(path)}: ${keys.map((k) => `\`${k}\``).join(", ")} in its frontmatter ${keys.length > 1 ? "are" : "is"} not handed to a session, which gets ${agy ? "description, tools, model, effort, subagent, mainAgent and commandExecutionPolicy" : "description, tools, model, effort and maxTurns"}`,
       );
   }
 }
@@ -786,6 +874,8 @@ export async function cmdRun(a: RunOpts, env: NodeJS.ProcessEnv): Promise<void> 
   a.agents.forEach((path, i) => {
     const name = variantName(path, i, a.names);
     const agent = agentOf(path, name);
+    if (agent.harness === "antigravity" && asked.allow.length > 0)
+      throw new UsageError("--allow and --with-agent are Claude-specific");
     const d = join(state, "runs", name);
     mkdirSync(d, { recursive: true });
     const spec = toJson({ [name]: agent }, { ...PY_JSON, sortKeys: true });
@@ -849,9 +939,11 @@ function events(path: string): Event[] {
       // A line cut off by a killed session; the rest of the stream still counts.
     }
   }
-  return out.some((e) => e.type === "thread.started" || e.type === "turn.completed")
-    ? execEvents(out)
-    : out;
+  if (out.some((e) => e.type === "thread.started" || e.type === "turn.completed"))
+    return execEvents(out);
+  if (out.some((e) => "event" in e && typeof (e as Record<string, unknown>).event === "string"))
+    return agyEvents(out as Record<string, unknown>[]);
+  return out;
 }
 
 const toolUses = (e: Event): ToolUse[] =>
@@ -1037,6 +1129,7 @@ const PATH_ARG = new Map([
   ["Grep", "path"],
   ["Glob", "path"],
   ["Read", "file_path"],
+  ["read_file", "Path"],
 ]);
 
 const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1096,7 +1189,8 @@ export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv, note: Note = warn
       const s = scoreWhere(text, c, wt);
       row.set(pr, {
         ...s,
-        cost: res.harness === "codex" ? NaN : res.total_cost_usd || 0,
+        cost:
+          res.harness === "codex" || res.harness === "antigravity" ? NaN : res.total_cost_usd || 0,
         secs: secsOf(f),
       });
       denied.push(...denials(res));
@@ -1166,7 +1260,8 @@ export function cmdScore(a: ScoreOpts, env: NodeJS.ProcessEnv, note: Note = warn
         };
         if (arg) {
           off += str(arg).startsWith(root) ? 0 : 1;
-          foreign += t.name === "Read" && str(arg).startsWith(wrong) ? 1 : 0;
+          foreign +=
+            (t.name === "Read" || t.name === "read_file") && str(arg).startsWith(wrong) ? 1 : 0;
         } else if (t.name === "Bash") {
           off += !str("command").includes(root) || str("command").includes(wrong) ? 1 : 0;
         } else continue;
@@ -1264,6 +1359,7 @@ export async function reviewerRunOne(
   const files = prepare(c, wt, plant, env);
   if (agent.harness === "codex")
     return session(
+      "codex",
       execArgs("review", agent),
       out,
       wt,
@@ -1271,6 +1367,12 @@ export async function reviewerRunOne(
       env,
       prompt(wt, plant, files, asked.task),
     );
+  if (agent.harness === "antigravity") {
+    const task = prompt(wt, plant, files, asked.task);
+    return withStagedAgyAgent(wt, name, agent as AgyAgent, () =>
+      session("agy", agyArgs("review", agent, name), out, wt, 2_400_000, env, agyInput(task)),
+    );
+  }
   const args = [
     "-p",
     prompt(wt, plant, files, asked.task),
@@ -1294,7 +1396,7 @@ export async function reviewerRunOne(
     ...asked.allow,
     ...modelFlags(agent),
   ];
-  await session(args, out, wt, 2_400_000, env);
+  await session("claude", args, out, wt, 2_400_000, env);
 }
 
 export type ReviewerRunOpts = {
@@ -1334,6 +1436,8 @@ export async function reviewerCmdRun(a: ReviewerRunOpts, env: NodeJS.ProcessEnv)
   a.agents.forEach((path, i) => {
     const name = variantName(path, i, a.names);
     const agent = agentOf(path, name);
+    if (agent.harness === "antigravity" && (asked.allow.length > 0 || a.withAgent.length > 0))
+      throw new UsageError("--allow and --with-agent are Claude-specific");
     const rd = join(d, "runs", name);
     if (a.fresh && isDir(rd)) rmSync(rd, { recursive: true, force: true });
     mkdirSync(rd, { recursive: true });
@@ -1409,7 +1513,7 @@ export function near(e: Entry, plant: Plant): boolean {
   return spots.some((s) => e.file.endsWith(s.file) && Math.abs(e.line - s.line) <= REVIEW_TOL);
 }
 
-const JUDGE = /^(claude|codex):([a-zA-Z0-9][a-zA-Z0-9_.+:/@-]*)$/;
+const JUDGE = /^(claude|codex|agy):([a-zA-Z0-9][a-zA-Z0-9_.+:/@-]*)$/;
 const judgeExample = (repo: string, judge = "claude:sonnet"): string =>
   `jig eval review score --repo '${repo.replaceAll("'", "'\\''")}' --judge ${judge}`;
 
@@ -1443,33 +1547,41 @@ async function askJudge(
   env: NodeJS.ProcessEnv,
 ): Promise<number> {
   const [, cli, model] = JUDGE.exec(name)!;
-  const codex = cli === "codex";
-  const args = codex
-    ? execArgs("judge", model)
-    : [
-        "-p",
-        "--model",
-        model,
-        "--tools",
-        "",
-        "--output-format",
-        "json",
-        "--settings",
-        '{"disableAllHooks": true}',
-        "--strict-mcp-config",
-        "--no-session-persistence",
-      ];
+  const args =
+    cli === "codex"
+      ? execArgs("judge", model)
+      : cli === "agy"
+        ? agyArgs("judge", model)
+        : [
+            "-p",
+            "--model",
+            model,
+            "--tools",
+            "",
+            "--output-format",
+            "json",
+            "--settings",
+            '{"disableAllHooks": true}',
+            "--strict-mcp-config",
+            "--no-session-persistence",
+          ];
   // The launching project's instructions must not change the rubric. Keep
   // evidence out of process listings and clear of per-argument size limits.
   const cwd = mkdtempSync(join(tmpdir(), "jig-judge-"));
-  const r = await runAsync(cli, args, { cwd, env, input: question, timeoutMs: 300_000 }).finally(
-    () => rmSync(cwd, { recursive: true, force: true }),
+  const input = cli === "agy" ? agyInput(question) : question;
+  const r = await runAsync(cli, args, { cwd, env, input, timeoutMs: 300_000 }).finally(() =>
+    rmSync(cwd, { recursive: true, force: true }),
   );
   if (r.status !== 0) throw new Error(`judge ${name} failed on ${path}: ${r.stderr}`);
   let match: unknown;
   try {
-    const answer = codex ? r.stdout : (JSON.parse(r.stdout) as { result: string }).result;
-    match = (JSON.parse(answer) as { match: unknown }).match;
+    if (cli === "agy") {
+      match = agyJudgeMatch(r.stdout);
+    } else {
+      const answer =
+        cli === "codex" ? r.stdout : (JSON.parse(r.stdout) as { result: string }).result;
+      match = (JSON.parse(answer) as { match: unknown }).match;
+    }
   } catch {
     // A malformed response must never become a cached zero.
   }
@@ -1485,7 +1597,7 @@ async function askJudge(
 export function reviewJudge(repo: string, env: NodeJS.ProcessEnv, requested?: string) {
   if (requested !== undefined && !JUDGE.test(requested))
     throw new UsageError(
-      "--judge takes claude:MODEL or codex:MODEL, for example --judge claude:sonnet",
+      "--judge takes claude:MODEL, codex:MODEL or agy:MODEL, for example --judge claude:sonnet",
     );
   let selected: string | undefined;
   const grade = async (
@@ -1573,9 +1685,14 @@ export async function scoreOne(
     other: es.length - (hit ? 1 : 0),
     calls: calls.map((k) => tools.filter((t) => k.rx.test(probe(t))).length),
     spawned,
-    peak: res.harness === "codex" ? NaN : peak,
-    cost: res.harness === "codex" ? NaN : res.total_cost_usd || 0,
-    turns: res.harness === "codex" ? NaN : res.num_turns || 0,
+    peak: res.harness === "codex" || (res.harness === "antigravity" && peak === 0) ? NaN : peak,
+    cost: res.harness === "codex" || res.harness === "antigravity" ? NaN : res.total_cost_usd || 0,
+    turns:
+      res.harness === "codex"
+        ? NaN
+        : res.harness === "antigravity"
+          ? (res.num_turns ?? NaN)
+          : res.num_turns || 0,
     secs: secsOf(path),
     ok: res.subtype === "success" && (es.length > 0 || whole || text.includes("## Checked")),
     whole,

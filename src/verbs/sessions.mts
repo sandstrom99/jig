@@ -1,6 +1,6 @@
-// jig sessions — the Claude Code and Codex sessions that used a skill or an agent, each tallied.
+// jig sessions — the Claude Code, Codex and Antigravity sessions that used a skill or an agent, each tallied.
 //
-//   jig sessions [--match TEXT… | --agent NAME… | --skill NAME…] [--harness claude|codex|all] [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--count NAME=REGEX]… [--paths | --bars | --json]
+//   jig sessions [--match TEXT… | --agent NAME… | --skill NAME…] [--harness claude|codex|antigravity|all] [--dir DIR]… [--project TEXT]… [--since D] [--until D] [--idle MIN] [--mark NAME=REGEX]… [--grep NAME=REGEX]… [--count NAME=REGEX]… [--paths | --bars | --json]
 //
 // With no pick it is the first look, before any tool of your own has a marker: every
 // session tallied into one summary, with no row per session, and under it the skills
@@ -27,8 +27,8 @@
 // Each session is one row: its date, wall and active minutes (a gap longer than --idle,
 // 15 by default, is idle), prompts, tool calls, agents spawned, messages sent to them,
 // tool errors, the tokens its subagents reported and the cost the harness recorded.
-// Both Claude projects and Codex sessions are read by default. --harness selects one.
-// --dir replaces the default roots. --project matches a project slug or working path.
+// Claude projects, Codex sessions and Antigravity transcripts are read by default.
+// --harness selects one. --dir replaces the default roots. --project matches a project slug or working path.
 // --since and --until are YYYY-MM-DD, held to the UTC date of a session's first timestamp.
 //
 // A --mark is tested against "<tool name> <compact JSON of its input>" for every tool
@@ -46,6 +46,8 @@ import { fixed, general, median, repr, roundHalfEven, sum } from "../lib/format.
 import { float, lstrip, rstrip } from "../lib/text.mts";
 import {
   type Candidate,
+  antigravityRoots,
+  antigravityTranscripts,
   codexTranscripts,
   NOT_PROMPTS,
   SKILL_BODY,
@@ -314,7 +316,7 @@ export function tally(
 
   return {
     path: c.path,
-    id: Array.from(c.codexId || c.path.slice(c.path.lastIndexOf("/") + 1))
+    id: Array.from(c.codexId || c.antigravityId || c.path.slice(c.path.lastIndexOf("/") + 1))
       .slice(0, 8)
       .join(""),
     project: c.project,
@@ -653,12 +655,20 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
   const counts = named(list("count"), "count");
 
   const harness = opts.harness ?? "all";
-  if (!["claude", "codex", "all"].includes(String(harness)))
-    throw new UsageError("--harness takes claude, codex or all");
+  if (!["claude", "codex", "antigravity", "all"].includes(String(harness)))
+    throw new UsageError("--harness takes claude, codex, antigravity or all");
   const roots = list("dir").map((d) => expandHome(d, env));
-  const claude = harness === "codex" ? [] : roots.length ? roots : [projectsDir(env)];
-  const codex = harness === "claude" ? [] : roots.length ? roots : [sessionsDir(env)];
-  const dirs = [...new Set([...claude, ...codex])];
+  const claude =
+    harness === "claude" || harness === "all" ? (roots.length ? roots : [projectsDir(env)]) : [];
+  const codex =
+    harness === "codex" || harness === "all" ? (roots.length ? roots : [sessionsDir(env)]) : [];
+  const antigravity =
+    harness === "antigravity" || harness === "all"
+      ? roots.length
+        ? roots
+        : antigravityRoots(env)
+      : [];
+  const dirs = [...new Set([...claude, ...codex, ...antigravity])];
   const bytes = (names: string[]): Buffer[] => names.map((n) => Buffer.from(n, "utf8"));
   const read = look
     ? transcripts(claude, list("project"))
@@ -670,7 +680,11 @@ export function run(argv: string[], env: NodeJS.ProcessEnv = process.env): numbe
         bytes(picks.skill),
       );
   const sessions: Session[] = [];
-  for (const source of [read, codexTranscripts(codex, list("project"))])
+  for (const source of [
+    read,
+    codexTranscripts(codex, list("project")),
+    antigravityTranscripts(antigravity, list("project")),
+  ])
     for (const c of source) {
       const s = tally(c, picks, marks, greps, counts);
       if (s && (since === null || s.date >= since) && (until === null || s.date <= until))
