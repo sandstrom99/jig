@@ -1,4 +1,4 @@
-// transcripts.mts: shared session discovery, Claude Code records and dispatch to the Codex reader.
+// transcripts.mts: shared session discovery, Claude Code records and dispatch to the Codex and Antigravity readers.
 //
 //   import { candidates, matchNeedles, projectsDir, usageOf } from "../lib/transcripts.mts";
 //   for (const c of candidates([projectsDir()], [], matchNeedles("<command-name>/compact</command-name>"), [])) …
@@ -19,8 +19,17 @@
 import { closeSync, opendirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
+import {
+  antigravityMessages,
+  antigravityRoots,
+  antigravityTranscripts,
+  antigravityUsage,
+  isAntigravityHeader,
+} from "./antigravity.mts";
 import { codexMessages, codexUsage, rolloutBytes, rolloutInfo, rollouts } from "./codex.mts";
 import { int, words } from "./text.mts";
+
+export { antigravityRoots, antigravityTranscripts };
 
 /** A leading `~` or `~/`, as Python's expanduser: HOME without its trailing slashes. */
 export const expandHome = (p: string, env: NodeJS.ProcessEnv = process.env): string => {
@@ -149,7 +158,13 @@ function globProjects(dir: string): string[] {
     .flatMap((n) => globJsonl(pyJoin(base, n)));
 }
 
-export type Candidate = { path: string; raw: Buffer; project: string; codexId?: string };
+export type Candidate = {
+  path: string;
+  raw: Buffer;
+  project: string;
+  codexId?: string;
+  antigravityId?: string;
+};
 
 export function* codexTranscripts(dirs: string[], projects: string[]): Generator<Candidate> {
   for (const dir of dirs)
@@ -167,6 +182,10 @@ export function* records(c: Candidate) {
   const text = c.raw.toString("utf8");
   if (c.codexId !== undefined) {
     for (const message of codexMessages(text)) yield { message, notes: [] };
+    return;
+  }
+  if (c.antigravityId !== undefined) {
+    for (const message of antigravityMessages(text)) yield { message, notes: [] };
     return;
   }
   for (const line of text.split("\n")) {
@@ -369,8 +388,11 @@ export function usageOf(path: string): {
   for (const f of [path, ...subagentsOf(path)]) {
     // Python's text mode splits lines at a lone \r too, so this reader does.
     const text = f.endsWith(".zst") ? rolloutBytes(f).toString() : readText(f);
-    if (f === path && /"type"\s*:\s*"session_meta"/.test(text.split("\n", 1)[0] ?? ""))
-      return codexUsage(text);
+    if (f === path) {
+      const first = text.split("\n", 1)[0] ?? "";
+      if (/"type"\s*:\s*"session_meta"/.test(first)) return codexUsage(text);
+      if (isAntigravityHeader(first)) return antigravityUsage(text);
+    }
     for (const line of text.split("\n")) {
       let d: unknown;
       try {

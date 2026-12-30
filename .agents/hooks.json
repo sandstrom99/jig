@@ -1,0 +1,23 @@
+{
+  "fmt-postwrite": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/fmt-postwrite.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "stop-check": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./hooks/stop-check.sh"
+      }
+    ]
+  }
+}

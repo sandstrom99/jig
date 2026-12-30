@@ -16,8 +16,8 @@
 // when it is missing, points somewhere else or has fallen behind: `doctor` says whether
 // this machine has both, whether the clone is at its origin's main, whether the `jig` on
 // PATH is that install, and whether the installed agents see its skills.
-// With Codex on PATH, check the user skills against the install. Existing files
-// belong to their installer. --fix only adds missing links on a standalone install.
+// With Codex on PATH, or Antigravity installed, check the user skills against the install.
+// Existing files belong to their installer. --fix only adds missing links on a standalone install.
 
 import {
   readFileSync,
@@ -139,6 +139,9 @@ const fixBy = (...steps: string[][]): { fix: string[]; steps: string[][] } => ({
   steps,
 });
 
+const agyConfigDir = (env: NodeJS.ProcessEnv): string =>
+  env.AGY_CONFIG_DIR || join(env.HOME || homedir(), ".gemini", "config");
+
 /** The rows, in the order a broken install is repaired: each assumes the ones above it. */
 export function diagnose(w: World): Row[] {
   const inst = installDir(w.env);
@@ -155,6 +158,7 @@ export function diagnose(w: World): Row[] {
     stateRow(w),
     pluginRow(w, inst),
     ...(w.which("codex") ? [codexRow(w, inst)] : []),
+    ...(w.which("agy") || w.exists(agyConfigDir(w.env)) ? [antigravityRow(w, inst)] : []),
   ];
 }
 
@@ -273,10 +277,8 @@ function stateRow(w: World): Row {
   return { id: "state", status: "fail", message: `cannot write ${dir}` };
 }
 
-function codexRow(w: World, inst: string): Row {
-  const id = "codex";
+function skillsRow(w: World, inst: string, id: string, dest: string): Row {
   const source = join(inst, "plugins", "jig", "skills");
-  const dest = join(w.env.HOME || homedir(), ".agents", "skills");
   const names = w.skills(source);
   if (!names.length) return { id, status: "skip", message: "no skills to compare in the install" };
   const changed: string[] = [];
@@ -303,6 +305,14 @@ function codexRow(w: World, inst: string): Row {
   if (steps.length === 0) return row;
   if (!w.exists(dest)) steps.unshift(["mkdir", "-p", dest]);
   return { ...row, ...fixBy(...steps) };
+}
+
+function codexRow(w: World, inst: string): Row {
+  return skillsRow(w, inst, "codex", join(w.env.HOME || homedir(), ".agents", "skills"));
+}
+
+function antigravityRow(w: World, inst: string): Row {
+  return skillsRow(w, inst, "antigravity", join(agyConfigDir(w.env), "skills"));
 }
 
 /** What `claude plugin list --json` prints per installed plugin, the fields read here. */

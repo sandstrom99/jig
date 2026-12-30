@@ -10,7 +10,7 @@
 //   jig cost --rates rates.json --dir ~/.claude/projects/<slug> --match "twice-weekly"
 //   jig sessions --skill jig:retro --paths | xargs jig cost --rates rates.json
 //
-// For Codex use the rollout paths from jig sessions --harness codex --paths.
+// For Codex or Antigravity use the paths from jig sessions --harness codex|antigravity --paths.
 // Rates for those models use input, read (cached input) and output.
 // The rates file maps a model id to dollars per million tokens. Rates change, so write
 // it fresh from the current price list each time and keep its date:
@@ -130,6 +130,18 @@ function rate(r: Record<string, number>, k: string, model: string): number {
 const count = (u: Record<string, unknown>, k: string): number =>
   k in u ? ((u[k] as number | null) ?? 0) : 0;
 
+/** Extract a readable session id from Claude, Codex or Antigravity transcript paths. */
+function sessionId(path: string): string {
+  const agy = /[/\\]([^/\\]+)[/\\]\.system_generated[/\\]logs[/\\]transcript\.jsonl$/.exec(path);
+  if (agy) return agy[1]!;
+  return cut(
+    basename(path)
+      .replace(/\.zst$/, "")
+      .replace(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, ""),
+    -".jsonl".length,
+  );
+}
+
 /**
  * Tokens and dollars for every transcript in `paths`, at `rates`: the report --json prints,
  * and the dollars before rounding, which the text prints.
@@ -187,12 +199,7 @@ export function price(
       }
     }
     sessions.push({
-      session: cut(
-        basename(path)
-          .replace(/\.zst$/, "")
-          .replace(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, ""),
-        -".jsonl".length,
-      ),
+      session: sessionId(path),
       start,
       tokens: toks,
       cost: roundHalfEven(cost, 2),

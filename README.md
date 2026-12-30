@@ -4,8 +4,8 @@
 
 A jig holds the work and guides the tool, so the same cut comes out right every time. A
 skill or an agent definition does that for a model. This is the toolroom where those get
-made and kept sharp: one command on PATH, and five skills shared by Claude Code and Codex. No
-server, no daemon, no web page.
+made and kept sharp: one command on PATH, and five skills shared by Claude Code, Codex and
+Antigravity. No server, no daemon, no web page.
 
 Say you changed a skill, and its runs feel faster now. Six runs before and six after, in
 minutes:
@@ -27,7 +27,7 @@ change an improvement when the number says so.
 
 ## Get started
 
-You need Node 24 or later and git, and Claude Code or Codex for the skills.
+You need Node 24 or later and git, and Claude Code, Codex or Antigravity for the skills.
 
 ```bash
 git clone https://github.com/sandstrom99/jig ~/.local/share/jig
@@ -40,6 +40,9 @@ failing row the command that fixes it. `--fix` runs those commands: it links `ji
 `~/.local/bin` and registers the plugin when Claude Code is on PATH.
 When Codex is on PATH, doctor checks the five user skills against the install.
 On a standalone install, `--fix` links missing skills under `~/.agents/skills`.
+When `agy` is on PATH or `~/.gemini/config` (or `$AGY_CONFIG_DIR`) exists, doctor checks
+the same five user skills under `~/.gemini/config/skills` (or `$AGY_CONFIG_DIR/skills`)
+and links missing ones on a standalone install.
 It leaves existing entries alone. If another installer manages the skill links,
 refresh them through that installer. Without `--fix`, doctor changes nothing.
 
@@ -54,9 +57,11 @@ Before you build anything, see what is already there:
 jig sessions
 ```
 
-It reads both agents' local session files. To look at just one, use
-`jig sessions --harness codex` or `jig sessions --harness claude`.
-`--project` matches the Codex working directory or the Claude project slug.
+It reads all three harnesses' local session files. To look at just one, use
+`jig sessions --harness claude`, `jig sessions --harness codex` or
+`jig sessions --harness antigravity`.
+`--project` matches the Claude project slug, the Codex working directory or the
+Antigravity workspace path.
 The summary covers
 
 - sessions and active minutes
@@ -76,6 +81,15 @@ and `output` per million tokens for each model. Separate child rollouts
 are excluded from the parent total. Include their paths explicitly to
 price them. Use `--match` for text a person typed, including a literal
 `$skill`. `--skill` finds recorded skill loads.
+
+Antigravity stores transcripts under `~/.gemini/antigravity/brain`,
+`~/.gemini/antigravity-cli/brain`,
+`~/.t3/userdata/providers/antigravity/*/antigravity-acp/brain`, or
+`$AGY_DATA_DIR`. `jig sessions --harness antigravity --paths` lists the
+top-level transcripts you can hand to `jig cost --rates rates.json` with
+`input`, `read` (cached input) and `output` per million tokens. Child
+subagent conversations are excluded from top-level sessions; include their
+paths explicitly to price them. `--skill` finds Antigravity skill reads.
 
 ### Say what you want
 
@@ -142,7 +156,7 @@ file, with its reason.
 
 | Verb | What |
 |---|---|
-| `jig doctor [--fix] [--json]` | is this install healthy: Node, the install clone and whether it is behind its origin, the bin link, PATH, the state directory, the Claude plugin and Codex user skills; `--fix` runs the command each failing row prints, which is the setup of a new machine and the update of an old one |
+| `jig doctor [--fix] [--json]` | is this install healthy: Node, the install clone and whether it is behind its origin, the bin link, PATH, the state directory, the Claude plugin, and Codex and Antigravity user skills; `--fix` runs the command each failing row prints, which is the setup of a new machine and the update of an old one |
 | `jig log [<name>] [append COL=VALUE…] [schema [--columns a,b]] [import <file>] [--by COL] [--where EXPR] [--ratio A/B] [--split D] [--show COL] [--bars] [--json]` | the run logs: every log with its rows and period; one log tallied; a row appended under its header; its columns declared or extended; an existing TSV imported |
 | `jig sessions [--harness NAME] [--match TEXT] [--agent NAME] [--skill NAME] [--mark NAME=REGEX] [--grep NAME=REGEX] [--count NAME=REGEX] [--since D] [--until D] [--idle MIN] [--paths] [--bars] [--json]` | the sessions whose user turns match, that spawned an agent kind or that called a skill: active minutes by phase, prompts, tool errors, redos, tokens by agent kind, the cost the harness recorded, and how often the tool calls a pattern matches were made. With no pick it is the first look: every session as one summary, then the skills called and the slash commands typed, each with its sessions |
 | `jig cost --rates FILE <transcript>… [--dir DIR --match TEXT] [--json]` | what sessions cost at list price, from the token counts in their transcripts and a rates file |
@@ -163,7 +177,8 @@ read with `jig fires`.
 `jig eval` says which of two versions of an agent file does a job better, on a
 repository's own merged pull requests. It knows two jobs: `where`, saying where in the
 code a change would be made, and `review`, catching a fault planted in a change. The agent
-file selects the runner. Use a Claude Code Markdown agent or a Codex TOML role.
+file selects the runner. Use a Claude Code Markdown agent, an Antigravity Markdown agent,
+or a Codex TOML role.
 Sign in to `gh` and the matching CLI. Each case runs a headless session, so
 start with a few.
 
@@ -171,6 +186,10 @@ For Codex, use a standalone role with one double-quoted string per field.
 The reader accepts `name`, `description`, `developer_instructions`, and optionally
 `model` and `model_reasoning_effort`. For example, after creating cases, run
 `jig eval where run --repo . ~/.codex/agents/explorer.toml --name codex-explorer`.
+For Antigravity, use a Markdown agent whose frontmatter declares Antigravity fields
+(`subagent`, `mainAgent`, `commandExecutionPolicy`) or native tool names (`read_file`,
+`run_command`, `edit_file`, `write_file`). `jig eval` stages it under
+`.agents/agents/<variant>.md` for each `agy` sandbox run and removes it before scoring.
 Choose distinct variant names when comparing two roles with the same filename.
 See `jig eval --help` for the sandbox and scoring differences.
 
@@ -194,8 +213,8 @@ jig eval review score --repo . --judge claude:sonnet --baseline claude
 jig eval review score --repo . --baseline claude
 ```
 
-Choose one judge for the comparison with `--judge claude:MODEL` or
-`--judge codex:MODEL`. The middle command sends uncached findings and the planted
+Choose one judge for the comparison with `--judge claude:MODEL`,
+`--judge codex:MODEL` or `--judge agy:MODEL`. The middle command sends uncached findings and the planted
 fault description to that judge, which can cost money. A model alias like
 `sonnet` can change over time. Use a fixed model version when you need to
 reproduce a comparison.

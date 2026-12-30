@@ -7,7 +7,7 @@ request, or does not happen.
 ## What this is
 
 Tools about coding agents, as one command with verbs, plus skills shared by
-Claude Code and Codex. `jig` runs its `.mts` source
+Claude Code, Codex and Antigravity. `jig` runs its `.mts` source
 under Node 24 with no build step and no runtime dependency, so a clone is the
 install. Tools about agents, measured on any repository: not a product's own
 tooling, not machine configuration, not a tracker.
@@ -24,7 +24,7 @@ development clone anywhere else, and in worktrees beside it.
 - **After a merge**, bring the install up to it: `git -C ~/.local/share/jig pull
   --ff-only`. The verbs change at once, and Claude Code reads the skills
   from the install's folder, so a changed one reaches a session at its next start
-  (`docs/design.md` §7). Standalone Codex skill links also follow the pull.
+  (`docs/design.md` §7). Standalone Codex and Antigravity skill links also follow the pull.
   When a machine manages skill copies, reapply its configuration and check
   `jig doctor`.
 - **Arm the gate once per clone:** `git config core.hooksPath .githooks` and
@@ -40,7 +40,8 @@ under `plugins/jig/`.
 `.claude/settings.json` runs `fmt-postwrite.sh` on code files Claude writes.
 On Stop, `stop-check.sh` checks formatting, lint and types for files changed
 in the session. A failure returns the output to the session so work can
-continue. Both hooks skip clones without `node_modules`.
+continue. `.agents/hooks.json` wires the same auto-format (`edit_file|write_file`)
+and Stop check for Antigravity. Both hooks skip clones without `node_modules`.
 
 ## Verify a change
 
